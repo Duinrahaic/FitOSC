@@ -64,8 +64,11 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
     private volatile bool _handrailDown;
     private volatile int _state = UnknownState;
 
-    // A speed or incline asked for before the belt runs, sent once it does.
-    private volatile bool _runControlPending;
+    // Speed (km/h) and incline asked for before the belt runs, sent once it does; converted against the limits and
+    // unit current at that moment.
+    private readonly object _heldGate = new();
+    private decimal? _heldSpeed;
+    private decimal? _heldIncline;
     private int _pollTicks;
 
     // Speed ranges in tenths of each unit; zero imperial values mean the pad did not report them.
@@ -85,6 +88,7 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
     private decimal _distanceMeters;
     private decimal _elapsedSeconds;
     private long _lastDataAt;
+    private bool _wasMoving;
 
     protected override IReadOnlyList<SerialChannel> Channels { get; } = [Channel];
 
@@ -106,13 +110,26 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
         _ready = false;
         _deviceInfoKnown = false;
         _state = UnknownState;
-        _runControlPending = false;
+        _imperial = false;
+        _handrailDown = false;
+        ClearHeld();
         _pollTicks = 0;
-        _lastDataAt = 0;
+        _minSpeedMetricRaw = DefaultMinSpeedRaw;
+        _maxSpeedMetricRaw = DefaultMaxSpeedRaw;
+        _minSpeedImperialRaw = 0;
+        _maxSpeedImperialRaw = 0;
+        _minIncline = 0;
+        _maxIncline = 0;
+        _speedRaw = 0;
+        _inclineRaw = 0;
         _speed.Reset();
         _incline.Reset();
         _calories.Clear();
         _steps.Clear();
+        _distanceMeters = 0;
+        _elapsedSeconds = 0;
+        _lastDataAt = 0;
+        _wasMoving = false;
     }
 
     protected override Task PollAsync()
@@ -126,22 +143,32 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
 
     public override Task PauseAsync()
     {
-        _runControlPending = false;
+        ClearHeld();
         return WriteAsync(RunControlFrame(RunControlPause, 0, 0));
     }
 
     public override Task StopAsync()
     {
-        _runControlPending = false;
+        ClearHeld();
         return WriteAsync(RunControlFrame(RunControlStop, 0, 0));
     }
 
+    // Speed and incline travel together in the run command, which also starts the belt, so a change asked for while
+    // the belt is not running is held until it is.
     public override Task SetSpeedAsync(decimal speed)
     {
-        var raw = Math.Clamp(ToRawSpeed(speed), MinSpeedRaw, MaxSpeedRaw);
+        if (!CanSendRunControl)
+        {
+            lock (_heldGate)
+                _heldSpeed = speed;
+            Logger.LogInformation("Sperax speed and incline will apply once the belt runs");
+            return Task.CompletedTask;
+        }
+
+        var raw = SpeedToRaw(speed);
         _speed.Command(raw);
         Logger.LogInformation("Setting Sperax speed: {Speed:F1} km/h", FromRawSpeed(raw));
-        return SendRunControlAsync();
+        return WriteAsync(RunControlFrame(RunControlRun, raw, _incline.Value));
     }
 
     public override Task SetInclineAsync(decimal incline)
@@ -152,8 +179,17 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
             return Task.CompletedTask;
         }
 
-        _incline.Command((byte)Math.Clamp(Math.Round(incline, MidpointRounding.AwayFromZero), _minIncline, _maxIncline));
-        return SendRunControlAsync();
+        if (!CanSendRunControl)
+        {
+            lock (_heldGate)
+                _heldIncline = incline;
+            Logger.LogInformation("Sperax speed and incline will apply once the belt runs");
+            return Task.CompletedTask;
+        }
+
+        var level = InclineToLevel(incline);
+        _incline.Command(level);
+        return WriteAsync(RunControlFrame(RunControlRun, _speed.Value, level));
     }
 
     public override Task GetTreadmillConfigurationAsync()
@@ -164,21 +200,41 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
 
     public override TreadmillTelemetry TranslateData(byte[] data) => Telemetry();
 
-    /// <summary>
-    /// Speed and incline travel together in the run command, which also starts the belt, so a change asked for while
-    /// the belt is not running waits until it is.
-    /// </summary>
-    private Task SendRunControlAsync()
+    private bool CanSendRunControl => State is { } state && AcceptsRunControl(state);
+
+    /// <summary>Sends a held speed or incline; one that fails to send is held again for the next live data.</summary>
+    private async Task SendHeldRunControlAsync()
     {
-        if (State is not { } state || !AcceptsRunControl(state))
+        decimal? speed, incline;
+        lock (_heldGate)
         {
-            _runControlPending = true;
-            Logger.LogInformation("Sperax speed and incline will apply once the belt runs");
-            return Task.CompletedTask;
+            (speed, incline) = (_heldSpeed, _heldIncline);
+            (_heldSpeed, _heldIncline) = (null, null);
         }
 
-        _runControlPending = false;
-        return WriteAsync(RunControlFrame(RunControlRun, _speed.Value, _incline.Value));
+        if (speed == null && incline == null)
+            return;
+
+        var raw = speed is { } kph ? SpeedToRaw(kph) : _speed.Value;
+        var level = incline is { } target && _maxIncline > _minIncline ? InclineToLevel(target) : _incline.Value;
+        _speed.Command(raw);
+        _incline.Command(level);
+        Logger.LogInformation("Sending held Sperax speed {Speed:F1} km/h, incline {Incline}", FromRawSpeed(raw), level);
+        if (await WriteAsync(RunControlFrame(RunControlRun, raw, level)))
+            return;
+
+        // Newer requests made meanwhile win.
+        lock (_heldGate)
+        {
+            _heldSpeed ??= speed;
+            _heldIncline ??= incline;
+        }
+    }
+
+    private void ClearHeld()
+    {
+        lock (_heldGate)
+            (_heldSpeed, _heldIncline) = (null, null);
     }
 
     protected override void OnNotification(byte[] data)
@@ -269,16 +325,21 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
         _calories.Update((frame[13] << 8) | frame[14]);
         _steps.Update((frame[15] << 8) | frame[16]);
 
+        // Only an interval that was moving at both ends counts, so a gap after a stopped report is not added.
         var now = Environment.TickCount64;
-        if (_lastDataAt != 0 && moving)
+        if (_wasMoving && moving)
         {
             var seconds = (now - _lastDataAt) / 1000m;
             _elapsedSeconds += seconds;
             _distanceMeters += FromRawSpeed(_speedRaw) / 3.6m * seconds;
         }
         _lastDataAt = now;
+        _wasMoving = moving;
 
         RaiseData(Telemetry());
+
+        if (state is SperaxState.Running or SperaxState.Reverse)
+            _ = SendHeldRunControlAsync();
     }
 
     private void HandleState(SperaxState state)
@@ -303,12 +364,6 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
             Logger.LogWarning("Sperax pad reported an error");
         else if (state == SperaxState.StandbyUnlocked)
             Logger.LogWarning("Sperax pad safety key is out");
-
-        if (_runControlPending && state is SperaxState.Running or SperaxState.Reverse)
-        {
-            _runControlPending = false;
-            _ = WriteAsync(RunControlFrame(RunControlRun, _speed.Value, _incline.Value));
-        }
 
         // Slowing down leads into a pause or a stop; the state that follows decides.
         if (state == SperaxState.Decelerating && previous != null)
@@ -372,6 +427,11 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
         var tenths = Math.Round((_imperial ? kph / KilometresPerMile : kph) * 10, MidpointRounding.AwayFromZero);
         return (byte)Math.Clamp(tenths, 0, 255);
     }
+
+    private byte SpeedToRaw(decimal kph) => Math.Clamp(ToRawSpeed(kph), MinSpeedRaw, MaxSpeedRaw);
+
+    private byte InclineToLevel(decimal incline) =>
+        (byte)Math.Clamp(Math.Round(incline, MidpointRounding.AwayFromZero), _minIncline, _maxIncline);
 
     private static byte MetricToImperialRaw(byte metricRaw) =>
         (byte)Math.Round(metricRaw / KilometresPerMile, MidpointRounding.AwayFromZero);

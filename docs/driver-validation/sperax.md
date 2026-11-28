@@ -21,10 +21,10 @@ Some Sperax pads speak standard FTMS instead. If this driver does not connect wi
 - START sends `F5-0A-00-15-01-02-00-BE-98-FA`; the pad counts down 3-2-1 and picks its starting speed.
 - PAUSE sends `F5-0A-00-15-02-00-00-C3-19-FA`. STOP sends `F5-0A-00-15-00-00-00-D3-01-FA`.
 - Speed and incline always go together: `F5-0A-00-15-01-<speed>-<incline>-<crc>-FA`, speed in 0.1 of the pad's unit,
-  incline in whole steps. 3.0 km/h at incline 0 is `F5-0A-00-15-01-1E-00-6A-D9-FA`; 3.0 km/h at incline 1 is
-  `F5-0A-00-15-01-1E-01-9E-B7-FA`. Because this command also starts the belt, a speed or incline set while the belt is
-  not running is held and sent once the pad reports running (log: `Sperax speed and incline will apply once the belt
-  runs`).
+  incline in whole steps. On a pad set to km/h, 3.0 km/h at incline 0 is `F5-0A-00-15-01-1E-00-6A-D9-FA` and 3.0 km/h at
+  incline 1 is `F5-0A-00-15-01-1E-01-9E-B7-FA`; on a pad set to mph the same bytes mean 3.0 mph. Because this command
+  also starts the belt, a speed or incline set while the belt is not running is held and sent once the pad reports
+  running (log: `Sperax speed and incline will apply once the belt runs`, then `Sending held Sperax speed …`).
 - While the handrail is folded down the speed limit drops to 4.9 km/h (3.0 mph), as on the console.
 - State changes are logged as `Sperax pad state <state>`. A removed safety key logs `Sperax pad safety key is out`.
 
@@ -53,11 +53,13 @@ Stand beside the belt for every first command. Use speeds up to 4 km/h and incli
    starting speed. FitOSC shows Running.
 3. **Readings.** Run 2.0 and 4.0 km/h for 30 s each. FitOSC speed matches the console within 0.1 km/h; steps and
    calories rise with the console's.
-4. **Speed.** `FitOSC.setSpeed(3.0)`: `Wrote F5-0A-00-15-01-1E-<incline>-…`, the belt settles at 3.0 km/h within
-   0.1 km/h and incline does not change.
+4. **Speed.** `FitOSC.setSpeed(3.0)`: on a km/h pad `Wrote F5-0A-00-15-01-1E-<incline>-…` (on an mph pad the speed
+   byte is `13`, 1.9 mph), the belt settles at 3.0 km/h within 0.1 km/h and incline does not change.
 5. **Incline.** Only on a model with incline: incline **+** once from 0: the bytes carry the current speed and incline 1,
    the pad reaches incline 1 and the speed does not change. Incline **-** returns to 0.
-6. **Handrail.** Only on a model with a folding handrail: with it folded down, speed **+** stops at 4.9 km/h.
+6. **Handrail.** Only on a model with a folding handrail, belt stopped: with the handrail folded down,
+   `FitOSC.getAppState()` shows a maximum speed of 4.9 km/h; raised, it shows the pad's reported maximum. Do not run
+   the belt above 4 km/h to check this.
 7. **Pause and start again.** PAUSE stops the belt and FitOSC shows Paused; START runs it again and steps and calories
    continue from where they were.
 8. **Stop.** STOP stops the belt and FitOSC shows Stopped and zero speed.
