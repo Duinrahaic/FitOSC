@@ -69,6 +69,10 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
     private readonly object _heldGate = new();
     private decimal? _heldSpeed;
     private decimal? _heldIncline;
+
+    // Bumped by every speed, incline, pause and stop request, so a held write that fails after a newer request is not
+    // restored over it.
+    private int _commandGeneration;
     private int _pollTicks;
 
     // Speed ranges in tenths of each unit; zero imperial values mean the pad did not report them.
@@ -160,11 +164,16 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
         if (!CanSendRunControl)
         {
             lock (_heldGate)
+            {
+                _commandGeneration++;
                 _heldSpeed = speed;
+            }
             Logger.LogInformation("Sperax speed and incline will apply once the belt runs");
             return Task.CompletedTask;
         }
 
+        lock (_heldGate)
+            _commandGeneration++;
         var raw = SpeedToRaw(speed);
         _speed.Command(raw);
         Logger.LogInformation("Setting Sperax speed: {Speed:F1} km/h", FromRawSpeed(raw));
@@ -182,14 +191,19 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
         if (!CanSendRunControl)
         {
             lock (_heldGate)
+            {
+                _commandGeneration++;
                 _heldIncline = incline;
+            }
             Logger.LogInformation("Sperax speed and incline will apply once the belt runs");
             return Task.CompletedTask;
         }
 
+        lock (_heldGate)
+            _commandGeneration++;
         var level = InclineToLevel(incline);
         _incline.Command(level);
-        return WriteAsync(RunControlFrame(RunControlRun, _speed.Value, level));
+        return WriteAsync(RunControlFrame(RunControlRun, CurrentSpeedRaw, level));
     }
 
     public override Task GetTreadmillConfigurationAsync()
@@ -206,16 +220,18 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
     private async Task SendHeldRunControlAsync()
     {
         decimal? speed, incline;
+        int generation;
         lock (_heldGate)
         {
             (speed, incline) = (_heldSpeed, _heldIncline);
             (_heldSpeed, _heldIncline) = (null, null);
+            generation = _commandGeneration;
         }
 
         if (speed == null && incline == null)
             return;
 
-        var raw = speed is { } kph ? SpeedToRaw(kph) : _speed.Value;
+        var raw = speed is { } kph ? SpeedToRaw(kph) : CurrentSpeedRaw;
         var level = incline is { } target && _maxIncline > _minIncline ? InclineToLevel(target) : _incline.Value;
         _speed.Command(raw);
         _incline.Command(level);
@@ -223,19 +239,26 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
         if (await WriteAsync(RunControlFrame(RunControlRun, raw, level)))
             return;
 
-        // Newer requests made meanwhile win.
+        // A speed, incline, pause or stop requested while the write was in flight replaces it.
         lock (_heldGate)
         {
-            _heldSpeed ??= speed;
-            _heldIncline ??= incline;
+            if (generation != _commandGeneration)
+                return;
+            (_heldSpeed, _heldIncline) = (speed, incline);
         }
     }
 
     private void ClearHeld()
     {
         lock (_heldGate)
+        {
+            _commandGeneration++;
             (_heldSpeed, _heldIncline) = (null, null);
+        }
     }
+
+    // The last speed, kept within the current limits for a run command that only changes incline.
+    private byte CurrentSpeedRaw => Math.Clamp(_speed.Value, MinSpeedRaw, MaxSpeedRaw);
 
     protected override void OnNotification(byte[] data)
     {
