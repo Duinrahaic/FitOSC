@@ -3,7 +3,7 @@
 Treadmill Type: **UREVO (Experimental)**. Shared steps (build, connecting, evidence, reconnect) are in
 [README.md](README.md).
 
-Status: not yet tested on hardware.
+Status: checklist run on a UREVO URTM036 through an ESPHome Bluetooth proxy on 2026-11-28; lines 1-6 and 8 passed.
 
 ## What the driver does
 
@@ -18,7 +18,7 @@ command, sub-command (not for `Q`), data, `(sum of command, sub and data) XOR 5A
 - START: `02-53-01-00-00-00-00-00-00-00-00-0E-03` (a free run with no target), or `02-53-09-06-03` to resume when
   paused. PAUSE `02-53-0A-07-03`. STOP `02-53-03-0C-03`.
 - Speed and incline always go together: `02-53-02-<speed>-<incline>-<checksum>-03`, both in tenths (km/h and %),
-  truncated as the app does (3.29 km/h is sent as 3.2). 3.0 km/h at 0 % is `02-53-02-1E-00-29-03`; at 1.0 % it is `02-53-02-1E-0A-27-03`.
+  rounded to the nearest tenth (3.28 km/h is sent as 3.3). 3.0 km/h at 0 % is `02-53-02-1E-00-29-03`; at 1.0 % it is `02-53-02-1E-0A-27-03`.
 
 | Value | Status field | Shown as |
 |---|---|---|

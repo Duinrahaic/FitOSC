@@ -120,9 +120,9 @@ public class UrevoTreadmillService(ILogger<UrevoTreadmillService> logger, AppSta
 
     public override Task SetSpeedAsync(decimal speed)
     {
-        var clamped = Math.Clamp(speed, _minSpeed, _maxSpeed);
-        Logger.LogInformation("Setting UREVO speed: {Speed:F1} km/h", clamped);
-        _speedRaw.Command(ToTenths(clamped));
+        var tenths = ToTenths(Math.Clamp(speed, _minSpeed, _maxSpeed));
+        Logger.LogInformation("Setting UREVO speed: {Speed:F1} km/h", tenths / 10m);
+        _speedRaw.Command(tenths);
         return WriteAsync(Frame(ControlCommand, SetSpeedAndInclineControl, _speedRaw.Value, _inclineRaw.Value));
     }
 
@@ -249,8 +249,9 @@ public class UrevoTreadmillService(ILogger<UrevoTreadmillService> logger, AppSta
         PublishConfiguration();
     }
 
-    // The app truncates targets to tenths.
-    private static byte ToTenths(decimal value) => (byte)Math.Clamp(Math.Truncate(value * 10), 0, 255);
+    // Rounded, not truncated: steps that are not whole tenths (0.2 mph) would otherwise shrink going up and grow going down.
+    private static byte ToTenths(decimal value) =>
+        (byte)Math.Clamp(Math.Round(value * 10, MidpointRounding.AwayFromZero), 0, 255);
 
     private static bool HasSub(byte command) => command is not (StatusCommand or BikeCommand);
 
