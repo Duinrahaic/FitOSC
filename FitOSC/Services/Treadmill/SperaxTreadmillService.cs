@@ -346,7 +346,7 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
     private void HandleDeviceInfo(byte[] frame)
     {
         _deviceInfoKnown = true;
-        _imperial = frame[20] != 0;
+        SetUnit(frame[20] != 0);
 
         if (IsUsableRange(frame[12], frame[13]))
             (_minSpeedMetricRaw, _maxSpeedMetricRaw) = (frame[12], frame[13]);
@@ -364,16 +364,28 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
         PublishConfiguration();
     }
 
+    /// <summary>
+    /// Switches the pad's unit. A raw speed only means something in the unit it was set in, so the stored speed is
+    /// converted, keeping an incline-only run command at the same belt speed until the pad reports one.
+    /// </summary>
+    private void SetUnit(bool imperial)
+    {
+        if (imperial == _imperial)
+            return;
+
+        var kph = FromRawSpeed(_speed.Value);
+        _imperial = imperial;
+        _speed.Reset();
+        _speed.Report(ToRawSpeed(kph));
+    }
+
     private void HandleLiveData(byte[] frame)
     {
         var imperial = frame[8] != 0;
         var handrailDown = frame[7] == HandrailDown;
         if (imperial != _imperial || handrailDown != _handrailDown)
         {
-            // A raw speed only means something in the unit it was set in; this frame's report replaces it.
-            if (imperial != _imperial)
-                _speed.Reset();
-            _imperial = imperial;
+            SetUnit(imperial);
             _handrailDown = handrailDown;
             PublishConfiguration();
         }
