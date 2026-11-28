@@ -73,6 +73,10 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
     // Bumped by every speed, incline, pause and stop request, so a held write that fails after a newer request is not
     // restored over it.
     private int _commandGeneration;
+
+    // Run commands go out one at a time, including the client's write retries, so a pause or stop always lands after
+    // any run command already in flight.
+    private readonly SemaphoreSlim _controlGate = new(1, 1);
     private int _pollTicks;
 
     // Speed ranges in tenths of each unit; zero imperial values mean the pad did not report them.
@@ -143,18 +147,18 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
         return WriteAsync(Frame(LiveDataCommand));
     }
 
-    public override Task StartAsync() => WriteAsync(RunControlFrame(RunControlRun, StartSpeedRaw, 0));
+    public override Task StartAsync() => WriteControlAsync(RunControlFrame(RunControlRun, StartSpeedRaw, 0));
 
     public override Task PauseAsync()
     {
         ClearHeld();
-        return WriteAsync(RunControlFrame(RunControlPause, 0, 0));
+        return WriteControlAsync(RunControlFrame(RunControlPause, 0, 0));
     }
 
     public override Task StopAsync()
     {
         ClearHeld();
-        return WriteAsync(RunControlFrame(RunControlStop, 0, 0));
+        return WriteControlAsync(RunControlFrame(RunControlStop, 0, 0));
     }
 
     // Speed and incline travel together in the run command, which also starts the belt, so a change asked for while
@@ -177,7 +181,7 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
         var raw = SpeedToRaw(speed);
         _speed.Command(raw);
         Logger.LogInformation("Setting Sperax speed: {Speed:F1} km/h", FromRawSpeed(raw));
-        return WriteAsync(RunControlFrame(RunControlRun, raw, _incline.Value));
+        return WriteControlAsync(RunControlFrame(RunControlRun, raw, _incline.Value));
     }
 
     public override Task SetInclineAsync(decimal incline)
@@ -203,7 +207,7 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
             _commandGeneration++;
         var level = InclineToLevel(incline);
         _incline.Command(level);
-        return WriteAsync(RunControlFrame(RunControlRun, CurrentSpeedRaw, level));
+        return WriteControlAsync(RunControlFrame(RunControlRun, CurrentSpeedRaw, level));
     }
 
     public override Task GetTreadmillConfigurationAsync()
@@ -236,7 +240,7 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
         _speed.Command(raw);
         _incline.Command(level);
         Logger.LogInformation("Sending held Sperax speed {Speed:F1} km/h, incline {Incline}", FromRawSpeed(raw), level);
-        if (await WriteAsync(RunControlFrame(RunControlRun, raw, level)))
+        if (await WriteControlAsync(RunControlFrame(RunControlRun, raw, level), generation))
             return;
 
         // A speed, incline, pause or stop requested while the write was in flight replaces it.
@@ -245,6 +249,40 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
             if (generation != _commandGeneration)
                 return;
             (_heldSpeed, _heldIncline) = (speed, incline);
+        }
+    }
+
+    /// <summary>
+    /// Writes a run command after any one in flight has finished. With <paramref name="generation"/>, a command
+    /// superseded while it waited is skipped and reported as not sent.
+    /// </summary>
+    private async Task<bool> WriteControlAsync(byte[] frame, int? generation = null)
+    {
+        try
+        {
+            await _controlGate.WaitAsync(SessionToken);
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+
+        try
+        {
+            if (generation is { } expected)
+            {
+                lock (_heldGate)
+                {
+                    if (expected != _commandGeneration)
+                        return false;
+                }
+            }
+
+            return await WriteAsync(frame);
+        }
+        finally
+        {
+            _controlGate.Release();
         }
     }
 
