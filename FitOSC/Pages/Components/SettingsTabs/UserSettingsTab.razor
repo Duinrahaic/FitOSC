@@ -1,6 +1,11 @@
+@using FitOSC.Models
+@using FitOSC.Services
 @using FitOSC.Services.History
 @inject HistoryService HistoryService
-@implements IDisposable
+@inject UpdateService UpdateService
+@inject IJSRuntime JS
+@inject ILogger<UserSettingsTab> Logger
+@implements IAsyncDisposable
 
 <section class="page" aria-labelledby="settings-general-heading">
     <h2 id="settings-general-heading">General</h2>
@@ -11,6 +16,24 @@
             <div class="ctl seg" role="radiogroup" aria-labelledby="settings-units-label">
                 <label><input type="radio" name="settings-units" checked="@Draft.PreferMetric" @onchange="() => SetPreferMetric(true)" /><span>Metric</span></label>
                 <label><input type="radio" name="settings-units" checked="@(!Draft.PreferMetric)" @onchange="() => SetPreferMetric(false)" /><span>Imperial</span></label>
+            </div>
+        </div>
+        <div class="row inline">
+            <div class="lab"><span class="t" id="settings-date-label">Date</span></div>
+            <div class="ctl seg" role="radiogroup" aria-labelledby="settings-date-label">
+                @foreach (var format in Enum.GetValues<DateFormat>())
+                {
+                    <label><input type="radio" name="settings-date" checked="@(Draft.DateFormat == format)" @onchange="() => SetDateFormat(format)" /><span>@(format == DateFormat.DayMonth ? "DD/MM" : "MM/DD")</span></label>
+                }
+            </div>
+        </div>
+        <div class="row inline">
+            <div class="lab"><span class="t" id="settings-time-label">Time</span></div>
+            <div class="ctl seg" role="radiogroup" aria-labelledby="settings-time-label">
+                @foreach (var format in Enum.GetValues<TimeFormat>())
+                {
+                    <label><input type="radio" name="settings-time" checked="@(Draft.TimeFormat == format)" @onchange="() => SetTimeFormat(format)" /><span>@(format == TimeFormat.TwentyFourHour ? "24-hour" : "12-hour")</span></label>
+                }
             </div>
         </div>
     </div>
@@ -40,6 +63,19 @@
         }
     </div>
 
+    <h3>Sound</h3>
+    <div class="group">
+        <div class="row inline">
+            <div class="lab"><label for="settings-feedback-volume">Feedback volume</label></div>
+            <div class="ctl w-md volume">
+                <input type="range" id="settings-feedback-volume" min="0" max="100" step="5"
+                       @bind="Draft.FeedbackVolume" @bind:event="oninput" @bind:after="Notify"
+                       @onchange="PreviewFeedbackVolume" />
+                <output for="settings-feedback-volume">@Draft.FeedbackVolume%</output>
+            </div>
+        </div>
+    </div>
+
     <h3>System</h3>
     <div class="group">
         <div class="row inline">
@@ -55,6 +91,37 @@
                    @bind="Draft.LaunchWithSteamVR" @bind:after="Notify" />
         </div>
     </div>
+
+    @if (UpdateService.IsInstalled)
+    {
+        <h3>Updates</h3>
+        <div class="group">
+            <div class="row inline">
+                <div class="lab"><label for="settings-auto-update">Automatic updates</label></div>
+                <input class="switch" type="checkbox" role="switch" id="settings-auto-update"
+                       @bind="Draft.AutoUpdate" @bind:after="Notify" />
+            </div>
+            <div class="row inline">
+                <div class="lab"><span class="t" id="settings-channel-label">Channel</span></div>
+                <div class="ctl seg" role="radiogroup" aria-labelledby="settings-channel-label">
+                    <label><input type="radio" name="settings-channel" checked="@(Draft.UpdateChannel == UpdateChannel.Stable)" @onchange="() => SetUpdateChannel(UpdateChannel.Stable)" /><span>Stable</span></label>
+                    <label><input type="radio" name="settings-channel" checked="@(Draft.UpdateChannel == UpdateChannel.Dev)" @onchange="() => SetUpdateChannel(UpdateChannel.Dev)" /><span>Dev</span></label>
+                </div>
+            </div>
+            <div class="row inline">
+                <div class="lab" role="status"><span class="t">@UpdateStatusText</span></div>
+                @if (UpdateService.Status is UpdateStatus.Available or UpdateStatus.Ready)
+                {
+                    <button class="settings-btn primary" type="button" @onclick="UpdateService.InstallAsync">@(UpdateService.IsChannelSwitch ? "Restart to switch" : "Restart to update")</button>
+                }
+                else
+                {
+                    <button class="settings-btn" type="button" @onclick="UpdateService.CheckAsync"
+                            disabled="@(UpdateService.Status is UpdateStatus.Checking or UpdateStatus.Downloading)">Check now</button>
+                }
+            </div>
+        </div>
+    }
 
     <div class="row actions">
         <button class="settings-btn" type="button" @onclick="RunSetup">Run setup</button>
@@ -74,14 +141,62 @@
     private bool _confirmClear;
     private string? _clearStatus;
     private CancellationTokenSource? _confirmTimeout;
+    private IJSObjectReference? _sounds;
 
     private Task Notify() => Changed.InvokeAsync();
+
+    // Plays the beep at the chosen volume once the slider settles.
+    private async Task PreviewFeedbackVolume()
+    {
+        try
+        {
+            _sounds ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/interactionSounds.js");
+            await _sounds.InvokeVoidAsync("beepHigh", Draft.FeedbackVolume / 100.0);
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException)
+        {
+            // A missed preview should not bring up the app's error banner.
+            Logger.LogWarning("Could not play the feedback preview: {Message}", ex.Message);
+        }
+    }
 
     private Task SetPreferMetric(bool preferMetric)
     {
         Draft.PreferMetric = preferMetric;
         return Notify();
     }
+
+    private Task SetDateFormat(DateFormat format)
+    {
+        Draft.DateFormat = format;
+        return Notify();
+    }
+
+    private Task SetTimeFormat(TimeFormat format)
+    {
+        Draft.TimeFormat = format;
+        return Notify();
+    }
+
+    private Task SetUpdateChannel(UpdateChannel channel)
+    {
+        Draft.UpdateChannel = channel;
+        return Notify();
+    }
+
+    private string UpdateStatusText => UpdateService.Status switch
+    {
+        UpdateStatus.Checking => "Checking…",
+        UpdateStatus.Available => $"{UpdateService.NewVersion} available",
+        UpdateStatus.Downloading => $"Downloading {UpdateService.NewVersion} · {UpdateService.DownloadProgress}%",
+        UpdateStatus.Ready => $"{UpdateService.NewVersion} ready",
+        UpdateStatus.Failed => "Couldn't check for updates",
+        _ => "Up to date"
+    };
+
+    protected override void OnInitialized() => UpdateService.Changed += HandleUpdateChanged;
+
+    private void HandleUpdateChanged() => InvokeAsync(StateHasChanged);
 
     private void ClearHistory()
     {
@@ -112,5 +227,11 @@
         });
     }
 
-    public void Dispose() => _confirmTimeout?.Cancel();
+    public async ValueTask DisposeAsync()
+    {
+        _confirmTimeout?.Cancel();
+        UpdateService.Changed -= HandleUpdateChanged;
+        if (_sounds is not null)
+            await _sounds.DisposeAsync();
+    }
 }

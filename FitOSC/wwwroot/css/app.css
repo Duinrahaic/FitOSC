@@ -424,7 +424,7 @@ html .app main {
   max-width: 100%;
   overflow: hidden;
 }
-.treadmill-interaction .treadmill-display-metrics {
+.treadmill-interaction .treadmill-display-metrics, .treadmill-interaction .treadmill-display-history {
   display: flex;
   flex-direction: row;
   gap: 16px;
@@ -442,23 +442,89 @@ html .app main {
   pointer-events: none;
   transition: opacity 0.3s ease-in-out;
 }
-.treadmill-interaction .treadmill-display-metrics.visible {
+.treadmill-interaction .treadmill-display-metrics.visible, .treadmill-interaction .treadmill-display-history.visible {
   opacity: 1;
   pointer-events: auto;
 }
-.treadmill-interaction .treadmill-display-metrics .treadmill-info-box-item {
+.treadmill-interaction .treadmill-display-metrics .treadmill-info-box-item, .treadmill-interaction .treadmill-display-history .treadmill-info-box-item {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   width: 200px;
 }
-.treadmill-interaction .treadmill-display-metrics .treadmill-info-box-item .treadmill-info-box-value {
+.treadmill-interaction .treadmill-display-metrics .treadmill-info-box-item .treadmill-info-box-value, .treadmill-interaction .treadmill-display-history .treadmill-info-box-item .treadmill-info-box-value {
   font-size: 24px;
 }
-.treadmill-interaction .treadmill-display-metrics .treadmill-info-box-item .treadmill-info-box-title {
+.treadmill-interaction .treadmill-display-metrics .treadmill-info-box-item .treadmill-info-box-title, .treadmill-interaction .treadmill-display-history .treadmill-info-box-item .treadmill-info-box-title {
   font-size: 14px;
   color: #a0a0a0;
+}
+.treadmill-interaction .treadmill-display-history .treadmill-info-box-item {
+  padding: 0;
+  background: none;
+  border: none;
+  color: #e0e0e0;
+  font: inherit;
+  cursor: pointer;
+}
+.treadmill-interaction .treadmill-display-history .treadmill-info-box-item .treadmill-info-box-title {
+  transition: color 0.35s ease;
+}
+.treadmill-interaction .treadmill-display-history .treadmill-info-box-item:hover:not(:disabled) .treadmill-info-box-title, .treadmill-interaction .treadmill-display-history .treadmill-info-box-item.active .treadmill-info-box-title {
+  color: #e0e0e0;
+}
+.treadmill-interaction .treadmill-display-history .treadmill-info-box-item:disabled {
+  cursor: default;
+}
+.treadmill-interaction .treadmill-display-history-underline {
+  --item-width: min(200px, calc((100% - 104px) / 5));
+  position: absolute;
+  bottom: 0;
+  left: calc(20px + var(--slot) * (100% - 40px - var(--item-width)) / 4);
+  width: var(--item-width);
+  height: 2px;
+  background: #00d4aa;
+  box-shadow: 0 0 6px #00d4aa;
+  transition: left 0.35s cubic-bezier(0.4, 0, 0.2, 1), width 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.treadmill-interaction .treadmill-display-history.visible ~ .treadmill-display-metrics {
+  opacity: 0;
+  pointer-events: none;
+}
+.treadmill-interaction .treadmill-display-history-labels {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  opacity: 0;
+}
+.treadmill-interaction .treadmill-display-history-labels .value,
+.treadmill-interaction .treadmill-display-history-labels .date {
+  position: absolute;
+  color: #a0a0a0;
+  text-align: center;
+  white-space: pre;
+}
+.treadmill-interaction .treadmill-display-history-labels .value.hot,
+.treadmill-interaction .treadmill-display-history-labels .date.hot {
+  color: #e0e0e0;
+}
+.treadmill-interaction .treadmill-display-history-labels .value {
+  transform: translate(-50%, -100%);
+  font-size: 15px;
+  font-weight: 300;
+  font-variant-numeric: tabular-nums;
+}
+.treadmill-interaction .treadmill-display-history-labels .value.hot {
+  font-size: 24px;
+}
+.treadmill-interaction .treadmill-display-history-labels .date {
+  transform: translate(-50%, 6px);
+  font-size: 11px;
+  line-height: 1.35;
 }
 .treadmill-interaction .treadmill-display-visual-container {
   width: 100%;
@@ -540,7 +606,7 @@ html .app main {
   width: 50%;
   transition: all 0.2s ease;
 }
-.treadmill-interaction .treadmill-control-row button:disabled {
+.treadmill-interaction .treadmill-control-row button[aria-disabled=true] {
   border-color: #2c2c2c;
   color: #a0a0a0;
   cursor: default;
@@ -695,36 +761,34 @@ html .app main {
   justify-content: start;
   width: 100%;
 }
-.treadmill-interaction .treadmill-controls .treadmill-control-adjuster-container .treadmill-control-adjuster-indicator .treadmill-control-adjuster-indicator-led .led:not(.led-disabled) {
-  color: #2d682f;
+.treadmill-interaction .treadmill-controls .treadmill-control-adjuster-container .treadmill-control-adjuster-indicator .treadmill-control-adjuster-indicator-led .led .led-indicator {
+  color: #1e441f;
+  text-shadow: 0 0 0 transparent, 0 0 0 transparent;
+  transition: color 0.3s ease, text-shadow 0.3s ease;
 }
-.treadmill-interaction .treadmill-controls .treadmill-control-adjuster-container .treadmill-control-adjuster-indicator .treadmill-control-adjuster-indicator-led .led:not(.led-disabled) .led-text {
+.treadmill-interaction .treadmill-controls .treadmill-control-adjuster-container .treadmill-control-adjuster-indicator .treadmill-control-adjuster-indicator-led .led .led-text {
   color: #a0a0a0;
+  transition: color 0.3s ease;
 }
-.treadmill-interaction .treadmill-controls .treadmill-control-adjuster-container .treadmill-control-adjuster-indicator .treadmill-control-adjuster-indicator-led .led:not(.led-disabled).active .led-indicator {
+.treadmill-interaction .treadmill-controls .treadmill-control-adjuster-container .treadmill-control-adjuster-indicator .treadmill-control-adjuster-indicator-led .led.active .led-indicator {
   color: #4caf50;
   text-shadow: 0 0 0 #4caf50, 0 0 4px #4caf50;
 }
-.treadmill-interaction .treadmill-controls .treadmill-control-adjuster-container .treadmill-control-adjuster-indicator .treadmill-control-adjuster-indicator-led .led:not(.led-disabled).active .led-text {
+.treadmill-interaction .treadmill-controls .treadmill-control-adjuster-container .treadmill-control-adjuster-indicator .treadmill-control-adjuster-indicator-led .led.active .led-text {
   color: #e0e0e0;
 }
-.treadmill-interaction .treadmill-controls .treadmill-control-adjuster-container .treadmill-control-adjuster-indicator .treadmill-control-adjuster-indicator-led .led.led-disabled {
-  color: #ba160a;
-}
-.treadmill-interaction .treadmill-controls .treadmill-control-adjuster-container .treadmill-control-adjuster-indicator .treadmill-control-adjuster-indicator-led .led.led-disabled .led-text {
-  color: #a0a0a0;
+.treadmill-interaction .treadmill-controls .treadmill-control-adjuster-container .treadmill-control-adjuster-indicator .treadmill-control-adjuster-indicator-led .led.led-disabled .led-indicator {
+  color: #590b05;
 }
 .treadmill-interaction .treadmill-controls .treadmill-control-adjuster-container .treadmill-control-adjuster-indicator .treadmill-control-adjuster-indicator-led .led.led-disabled.active .led-indicator {
   color: #f44336;
   text-shadow: 0 0 0 #f44336, 0 0 4px #f44336;
 }
-.treadmill-interaction .treadmill-controls .treadmill-control-adjuster-container .treadmill-control-adjuster-indicator .treadmill-control-adjuster-indicator-led .led.led-disabled.active .led-text {
-  color: #e0e0e0;
-}
 .treadmill-interaction .treadmill-controls .treadmill-control-adjuster-container .treadmill-control-adjuster-title {
   letter-spacing: 4px;
   font-size: 18px;
   user-select: none;
+  transition: color 0.3s ease;
 }
 .treadmill-interaction .treadmill-controls .treadmill-control-adjuster-container .treadmill-control-adjuster-title.disabled {
   color: #a0a0a0;
@@ -746,7 +810,7 @@ html .app main {
   overflow: hidden;
   transition: all 0.2s ease;
 }
-.treadmill-interaction .treadmill-controls .treadmill-control-adjuster-container .treadmill-control-adjuster:disabled {
+.treadmill-interaction .treadmill-controls .treadmill-control-adjuster-container .treadmill-control-adjuster[aria-disabled=true] {
   border-color: #2c2c2c;
   color: #a0a0a0;
   cursor: default;
@@ -782,16 +846,20 @@ html .app main {
   outline: 2px solid #2c2c2c;
   padding: 0 4px;
   border-radius: 8px;
+  transition: outline-color 0.3s ease;
 }
 .treadmill-interaction .treadmill-controls .treadmill-control-adjuster-container .treadmill-control-adjuster.walking .led .led-text {
   font-size: 30px;
   color: #2c2c2c;
+  transition: color 0.3s ease;
 }
 .treadmill-interaction .treadmill-controls .treadmill-control-adjuster-container .treadmill-control-adjuster.walking .led .led-indicator {
   background: #0e210f;
   width: 8px;
   height: 24px;
   border-radius: 4px;
+  box-shadow: 0 0 0 transparent, 0 0 0 transparent;
+  transition: background-color 0.3s ease, box-shadow 0.3s ease;
 }
 .treadmill-interaction .treadmill-controls .treadmill-control-adjuster-container .treadmill-control-adjuster.walking .led:not(.led-disabled).active {
   outline: 2px solid #e0e0e0;
@@ -949,6 +1017,31 @@ html .app main {
 }
 .treadmill-interaction .treadmill-utility-bar .icon i {
   font-size: 18px;
+}
+
+.treadmill-interaction .treadmill-control-row button.control-glow:not([aria-disabled=true]),
+.treadmill-interaction .treadmill-controls .treadmill-control-adjuster-container .treadmill-control-adjuster.control-glow:not([aria-disabled=true]) {
+  border-color: #2196f3;
+  color: #2196f3;
+  filter: drop-shadow(0 0 4px rgba(33, 150, 243, 0.9));
+}
+.treadmill-interaction .treadmill-controls .treadmill-control-adjuster-container .treadmill-control-adjuster-indicator-row {
+  transition: outline-color 0.2s ease, filter 0.2s ease;
+}
+.treadmill-interaction .treadmill-controls .treadmill-control-adjuster-container:not(.disabled) > .treadmill-control-adjuster-indicator-row.control-glow {
+  outline-color: #2196f3;
+  filter: drop-shadow(0 0 4px rgba(33, 150, 243, 0.9));
+}
+.treadmill-interaction .treadmill-controls .treadmill-control-adjuster-container:not(.disabled) > .treadmill-control-adjuster-indicator-row.control-glow .treadmill-control-adjuster-indicator-value,
+.treadmill-interaction .treadmill-controls .treadmill-control-adjuster-container:not(.disabled) > .treadmill-control-adjuster-indicator-row.control-glow .treadmill-control-adjuster-indicator-title,
+.treadmill-interaction .treadmill-controls .treadmill-control-adjuster-container:not(.disabled) > .treadmill-control-adjuster-indicator-row.control-glow .treadmill-control-adjuster-indicator-led .led .led-text {
+  color: #2196f3;
+}
+.treadmill-interaction .treadmill-controls .treadmill-control-adjuster-container .treadmill-control-adjuster.walking.control-glow:not([aria-disabled=true]) .led.active {
+  outline-color: #2196f3;
+}
+.treadmill-interaction .treadmill-controls .treadmill-control-adjuster-container .treadmill-control-adjuster.walking.control-glow:not([aria-disabled=true]) .led.active .led-text {
+  color: #2196f3;
 }
 
 .modal-overlay {
@@ -1806,6 +1899,29 @@ html .app main {
   display: flex;
   gap: 6px;
 }
+.settings-window .volume {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.settings-window .volume input[type=range] {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  accent-color: var(--settings-accent);
+  cursor: pointer;
+}
+.settings-window .volume input[type=range]:focus-visible {
+  outline: none;
+  box-shadow: var(--settings-focus);
+  border-radius: 4px;
+}
+.settings-window .volume output {
+  width: 40px;
+  text-align: right;
+  color: var(--settings-muted);
+  font-variant-numeric: tabular-nums;
+}
 .settings-window .settings-btn {
   display: inline-flex;
   align-items: center;
@@ -1932,6 +2048,12 @@ html .app main {
 }
 .settings-window .seg input:focus-visible + span {
   box-shadow: var(--settings-focus);
+}
+.settings-window .seg input:disabled {
+  cursor: default;
+}
+.settings-window .seg input:disabled + span {
+  opacity: 0.4;
 }
 .settings-window .sub-block,
 .settings-window .bt-connection-proxy {
@@ -2074,17 +2196,6 @@ html .app main {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.settings-window .spin {
-  display: inline-block;
-  width: 12px;
-  height: 12px;
-  margin-right: 6px;
-  vertical-align: -1px;
-  border: 2px solid #555;
-  border-top-color: var(--settings-accent);
-  border-radius: 50%;
-  animation: spin 0.8s linear infinite;
-}
 .settings-window dl {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, auto);
@@ -2139,9 +2250,6 @@ html .app main {
   color: var(--settings-muted);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
-}
-.settings-window .about-new {
-  color: #90caf9;
 }
 .settings-window .about-links {
   display: grid;

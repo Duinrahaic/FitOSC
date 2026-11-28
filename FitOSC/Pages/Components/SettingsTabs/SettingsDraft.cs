@@ -24,15 +24,20 @@ public sealed class SettingsDraft
     public WalkingDraft Walking { get; private set; } = new();
     public IntegrationsDraft Integrations { get; private set; } = new();
 
-    public static SettingsDraft From(AppConfiguration config, bool launchWithSteamVR, bool webSocketEnabled) => new()
+    public static SettingsDraft From(AppConfiguration config, bool launchWithSteamVR, bool webSocketEnabled, UpdateChannel updateChannel, DateFormat dateFormat, TimeFormat timeFormat) => new()
     {
         General = new GeneralDraft
         {
             PreferMetric = config.User.PreferMetric,
+            DateFormat = dateFormat,
+            TimeFormat = timeFormat,
             HistoryEnabled = config.User.HistoryEnabled,
             MinimumSessionDuration = config.User.MinimumSessionDuration,
             UseHardwareAcceleration = config.User.UseHardwareAcceleration,
-            LaunchWithSteamVR = launchWithSteamVR
+            FeedbackVolume = config.User.FeedbackVolume,
+            LaunchWithSteamVR = launchWithSteamVR,
+            AutoUpdate = config.Updates.AutoUpdate,
+            UpdateChannel = updateChannel
         },
         Treadmill = new TreadmillDraft
         {
@@ -43,6 +48,8 @@ public sealed class SettingsDraft
         Walking = new WalkingDraft
         {
             DefaultMode = config.WalkingMode.DefaultMode,
+            Steering = config.WalkingMode.Steering,
+            Output = config.WalkingMode.Output,
             MaxSpeedKph = config.WalkingMode.MaxSpeed,
             DefaultTrim = config.WalkingMode.DefaultTrim,
             SmoothingFactor = config.WalkingMode.SmoothingFactor,
@@ -104,10 +111,15 @@ public sealed class SettingsDraft
     public sealed record GeneralDraft
     {
         public bool PreferMetric { get; set; } = true;
+        public DateFormat DateFormat { get; set; }
+        public TimeFormat TimeFormat { get; set; }
         public bool HistoryEnabled { get; set; } = true;
         public int MinimumSessionDuration { get; set; } = 5;
         public bool UseHardwareAcceleration { get; set; } = true;
+        public int FeedbackVolume { get; set; } = 40;
         public bool LaunchWithSteamVR { get; set; }
+        public bool AutoUpdate { get; set; } = true;
+        public UpdateChannel UpdateChannel { get; set; }
 
         public string? MinimumSessionDurationError =>
             HistoryEnabled ? Range(MinimumSessionDuration, 1, 60, "Whole number, 1–60.") : null;
@@ -140,6 +152,8 @@ public sealed class SettingsDraft
         /// <summary>Stored in km/h, matching <see cref="WalkingModeSettings.MaxSpeed"/>.</summary>
         public decimal MaxSpeedKph { get; set; } = 8.0m;
         public WalkingMode DefaultMode { get; set; } = WalkingMode.Dynamic;
+        public WalkingSteering Steering { get; set; } = WalkingSteering.Locked;
+        public LocomotionOutput Output { get; set; } = LocomotionOutput.Osc;
         public float DefaultTrim { get; set; } = 0.80f;
         public float SmoothingFactor { get; set; } = 0.8f;
         public float MaxTurnAngle { get; set; } = 90f;

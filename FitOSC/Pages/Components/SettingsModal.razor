@@ -7,7 +7,8 @@
 @using FitOSC.Services.WebSocket
 @using FitOSC.Pages.Components.SettingsTabs
 @inject ConfigurationService ConfigService
-@inject UpdateCheckService UpdateCheckService
+@inject UpdateService UpdateService
+@inject DateTimeFormatService DateTimeFormatService
 @inject AppStateService AppStateService
 @inject OpenVRService OpenVRService
 @inject WebSocketService WebSocketService
@@ -39,8 +40,8 @@
                             <span class="dot" aria-hidden="true"></span>
                         </button>
                     }
-                    <div class="settings-version" aria-label="FitOSC version @UpdateCheckService.CurrentVersion">
-                        <span>Version</span><span>@UpdateCheckService.CurrentVersion</span>
+                    <div class="settings-version" aria-label="FitOSC version @UpdateService.CurrentVersion">
+                        <span>Version</span><span>@UpdateService.CurrentVersion</span>
                     </div>
                 </nav>
 
@@ -139,7 +140,8 @@
 
         var config = ConfigService.GetConfiguration();
         var autoLaunch = OpenVR.Applications is null ? config.OpenVR.AutoLaunch : OpenVRService.GetAutoLaunch();
-        _baseline = SettingsDraft.From(config, autoLaunch, WebSocketService.IsEnabled);
+        _baseline = SettingsDraft.From(config, autoLaunch, WebSocketService.IsEnabled, UpdateService.Channel,
+            DateTimeFormatService.DateFormat, DateTimeFormatService.TimeFormat);
         _draft = _baseline.Clone();
         _activePage = SettingsPage.General;
         _saveAttempted = false;
@@ -221,10 +223,18 @@
         if (generalChanged)
         {
             config.User.PreferMetric = general.PreferMetric;
+            // Formats follow the system region until the user picks one.
+            if (general.DateFormat != baseline.General.DateFormat)
+                config.User.DateFormat = general.DateFormat;
+            if (general.TimeFormat != baseline.General.TimeFormat)
+                config.User.TimeFormat = general.TimeFormat;
             config.User.HistoryEnabled = general.HistoryEnabled;
             config.User.MinimumSessionDuration = general.MinimumSessionDuration;
             config.User.UseHardwareAcceleration = general.UseHardwareAcceleration;
+            config.User.FeedbackVolume = general.FeedbackVolume;
             config.OpenVR.AutoLaunch = general.LaunchWithSteamVR;
+            config.Updates.AutoUpdate = general.AutoUpdate;
+            config.Updates.Channel = general.UpdateChannel;
         }
 
         if (draft.IsChanged(SettingsPage.Treadmill, baseline))
@@ -237,11 +247,15 @@
             config.Treadmill.AutoConnect = draft.Treadmill.AutoConnect;
         }
 
+        var defaultModeChanged = false;
         if (draft.IsChanged(SettingsPage.Walking, baseline))
         {
             var walking = draft.Walking;
+            defaultModeChanged = config.WalkingMode.DefaultMode != walking.DefaultMode;
             config.WalkingMode.MaxSpeed = walking.MaxSpeedKph;
             config.WalkingMode.DefaultMode = walking.DefaultMode;
+            config.WalkingMode.Steering = walking.Steering;
+            config.WalkingMode.Output = walking.Output;
             config.WalkingMode.DefaultTrim = walking.DefaultTrim;
             config.WalkingMode.SmoothingFactor = walking.SmoothingFactor;
             config.WalkingMode.MaxTurnAngle = walking.MaxTurnAngle;
@@ -270,6 +284,12 @@
             AppStateService.UpdatePreferredUnits(general.PreferMetric);
         if (general.LaunchWithSteamVR != baseline.General.LaunchWithSteamVR)
             OpenVRService.SetAutoLaunch(general.LaunchWithSteamVR);
+        if (draft.Walking.Steering != baseline.Walking.Steering)
+            AppStateService.SetWalkingSteering(draft.Walking.Steering);
+        if (draft.Walking.Output != baseline.Walking.Output)
+            AppStateService.SetLocomotionOutput(draft.Walking.Output);
+        if (defaultModeChanged)
+            AppStateService.SetNextSessionWalkingMode(draft.Walking.DefaultMode);
         if (integrations.WebSocketEnabled != baseline.Integrations.WebSocketEnabled)
         {
             if (integrations.WebSocketEnabled)
@@ -281,6 +301,8 @@
             await PulsoidService.ReconnectAsync();
         if (integrations.MidiChanged(baseline.Integrations))
             MidiService.Reconnect();
+        if (general.AutoUpdate != baseline.General.AutoUpdate || general.UpdateChannel != baseline.General.UpdateChannel)
+            UpdateService.ReloadSettings();
 
         await Close();
     }

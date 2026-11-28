@@ -244,6 +244,16 @@
 
   .with-btn { display: flex; gap: 6px; }
 
+  .volume {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+
+    input[type=range] { flex: 1; min-width: 0; margin: 0; accent-color: var(--settings-accent); cursor: pointer; }
+    input[type=range]:focus-visible { outline: none; box-shadow: var(--settings-focus); border-radius: 4px; }
+    output { width: 40px; text-align: right; color: var(--settings-muted); font-variant-numeric: tabular-nums; }
+  }
+
   .settings-btn {
     display: inline-flex;
     align-items: center;
@@ -320,6 +330,8 @@
     span { display: block; padding: 5px 12px; border-radius: 4px; font-size: 13px; color: var(--settings-muted); text-align: center; white-space: nowrap; }
     input:checked + span { background: #2c2c2c; color: #fff; }
     input:focus-visible + span { box-shadow: var(--settings-focus); }
+    input:disabled { cursor: default; }
+    input:disabled + span { opacity: 0.4; }
   }
 
   // Conditional fields indented under the switch or choice that reveals them
@@ -408,18 +420,6 @@
     .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   }
 
-  .spin {
-    display: inline-block;
-    width: 12px;
-    height: 12px;
-    margin-right: 6px;
-    vertical-align: -1px;
-    border: 2px solid #555;
-    border-top-color: var(--settings-accent);
-    border-radius: 50%;
-    animation: spin 0.8s linear infinite;
-  }
-
   // Diagnostics values
   dl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto); column-gap: 12px; margin: 0; }
   dt, dd { margin: 0; padding: 7px 0; font-size: 13px; }
@@ -443,7 +443,6 @@
   .about-name { display: grid; gap: 2px; min-width: 0; }
   .about-title { font-size: 24px; font-weight: 600; line-height: 1.15; letter-spacing: -0.01em; }
   .about-version { color: var(--settings-muted); font-size: 13px; font-variant-numeric: tabular-nums; }
-  .about-new { color: #90caf9; }
 
   .about-links {
     display: grid;
