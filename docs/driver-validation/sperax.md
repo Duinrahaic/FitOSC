@@ -24,7 +24,8 @@ Some Sperax pads speak standard FTMS instead. If this driver does not connect wi
   incline in whole steps. On a pad set to km/h, 3.0 km/h at incline 0 is `F5-0A-00-15-01-1E-00-6A-D9-FA` and 3.0 km/h at
   incline 1 is `F5-0A-00-15-01-1E-01-9E-B7-FA`; on a pad set to mph the same bytes mean 3.0 mph. Because this command
   also starts the belt, a speed or incline set while the belt is not running is held and sent once the pad reports
-  running (log: `Sperax speed and incline will apply once the belt runs`, then `Sending held Sperax speed …`).
+  running (log: `Sperax speed and incline will apply once the belt runs`, then `Setting Sperax speed …`). After PAUSE or
+  STOP, speed and incline requests are held until the belt is started again, so none of them restarts it.
 - While the handrail is folded down the speed limit drops to 4.9 km/h (3.0 mph), as on the console.
 - State changes are logged as `Sperax pad state <state>`. A removed safety key logs `Sperax pad safety key is out`.
 
