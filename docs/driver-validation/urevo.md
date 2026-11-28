@@ -3,7 +3,7 @@
 Treadmill Type: **UREVO (Experimental)**. Shared steps (build, connecting, evidence, reconnect) are in
 [README.md](README.md).
 
-Status: checklist run on a UREVO URTM036 through an ESPHome Bluetooth proxy on 2026-11-28; lines 1-6 and 8 passed.
+Status: checklist run on a UREVO URTM036 through an ESPHome Bluetooth proxy on 2026-11-28; every line passed.
 
 ## What the driver does
 
