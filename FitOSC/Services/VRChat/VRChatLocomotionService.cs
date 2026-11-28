@@ -275,29 +275,25 @@ public class VRChatLocomotionService : IHostedService, IDisposable
 
             if (action.TreadmillSpeedUpPressed && _appState.PressControl(RemoteControl.TreadmillSpeedIncrease))
             {
-                var currentSpeed = _appState.LatestData?.GetTelemetryValue(TreadmillTelemetryProperty.InstantaneousSpeed)?.Value ?? 0m;
-                _ = _treadmillManager.SetSpeedAsync(currentSpeed + 0.2m * 1.609344m);
+                _ = _treadmillManager.StepSpeedAsync(up: true);
                 _logger.LogInformation("Treadmill speed up via SteamVR action");
             }
 
             if (action.TreadmillSlowDownPressed && _appState.PressControl(RemoteControl.TreadmillSpeedDecrease))
             {
-                var currentSpeed = _appState.LatestData?.GetTelemetryValue(TreadmillTelemetryProperty.InstantaneousSpeed)?.Value ?? 0m;
-                _ = _treadmillManager.SetSpeedAsync(Math.Max(0m, currentSpeed - 0.2m * 1.609344m));
+                _ = _treadmillManager.StepSpeedAsync(up: false);
                 _logger.LogInformation("Treadmill slow down via SteamVR action");
             }
 
             if (action.TreadmillInclineUpPressed && _appState.PressControl(RemoteControl.TreadmillInclineIncrease))
             {
-                var currentIncline = _appState.LatestData?.GetTelemetryValue(TreadmillTelemetryProperty.Incline)?.Value ?? 0m;
-                _ = _treadmillManager.SetInclineAsync(currentIncline + _appState.LatestConfiguration!.InclineIncrement);
+                _ = _treadmillManager.StepInclineAsync(up: true);
                 _logger.LogInformation("Treadmill incline up via SteamVR action");
             }
 
             if (action.TreadmillInclineDownPressed && _appState.PressControl(RemoteControl.TreadmillInclineDecrease))
             {
-                var currentIncline = _appState.LatestData?.GetTelemetryValue(TreadmillTelemetryProperty.Incline)?.Value ?? 0m;
-                _ = _treadmillManager.SetInclineAsync(currentIncline - _appState.LatestConfiguration!.InclineIncrement);
+                _ = _treadmillManager.StepInclineAsync(up: false);
                 _logger.LogInformation("Treadmill incline down via SteamVR action");
             }
 

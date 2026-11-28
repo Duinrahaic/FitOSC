@@ -68,7 +68,9 @@ The checklist says which controls the driver offers; for the rest, use the conso
 
 - Speed and incline targets are limited to the range the treadmill reported. A driver that reports no speed range
   sends the target as it is, within what its protocol can encode.
-- The speed **+** / **-** controls step 0.2 mph (0.32 km/h) from the current speed, never below 0.5 km/h.
+- The speed **+** / **-** controls move to the next 0.2 mph mark (0.3 km/h with **Preferred Units** on Metric), never
+  below 0.5 km/h. Within 3 s of a change they step from the last target, so quick presses each count; after that,
+  from the reported speed.
 - The incline **+** / **-** controls step by the driver's increment within the reported range, including below 0 %
   when the range allows it.
 

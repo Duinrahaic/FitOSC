@@ -11,7 +11,7 @@
 <div class="treadmill-control-adjuster-container @(_enabled ? string.Empty : "disabled")">
     <div class="treadmill-control-adjuster-indicator">
         <div class="treadmill-control-adjuster-indicator-value">
-            @_value.ToString(_valueFormat)
+            @DisplayValue().ToString(_valueFormat)
         </div>
         <div class="treadmill-control-adjuster-indicator-title">
             @_unit
@@ -41,6 +41,7 @@
     private string _unit = "MPH";
     private decimal _value = 0m;
     private string _valueFormat = "F2";
+    private bool _imperial;
     private TreadmillTelemetryValue? _data;
     private TreadmillConfiguration? _configuration;
     private ControlGlow _glow = null!;
@@ -79,7 +80,8 @@
                  stateInfo.TreadmillTelemetry.Values.TryGetValue(TreadmillTelemetryProperty.InstantaneousSpeed, out _data))
         {
             _title = "SPEED";
-            _unit = stateInfo.UserMeasurementType == MeasurementType.Metric ? _data.MetricUnit : _data.ImperialUnit;
+            _imperial = stateInfo.UserMeasurementType != MeasurementType.Metric;
+            _unit = _imperial ? _data.ImperialUnit : _data.MetricUnit;
             var val = stateInfo.UserMeasurementType == MeasurementType.Metric ? _data.AsMetric().Value :  _data.AsImperial().Value;
             _value = Math.Round(val, 1, MidpointRounding.AwayFromZero);
             _valueFormat = "0.0";
@@ -92,9 +94,14 @@
          InvokeAsync(StateHasChanged);
     }
     
-    // Fixed increment: 0.2 mph (converted to km/h for treadmill)
-    private readonly decimal _speedStepMph = 0.2m;
-    private readonly decimal _speedStepKph = 0.2m * 1.609344m; // 0.2 mph = 0.321869 km/h
+    // A press shows its target at once instead of waiting for the treadmill to report the change.
+    private decimal DisplayValue() => ControlType switch
+    {
+        TreadmillControlType.Speed when Treadmill.PendingSpeed is { } kph =>
+            Math.Round(_imperial ? kph.ConvertKphToMph() : kph, 1, MidpointRounding.AwayFromZero),
+        TreadmillControlType.Incline when Treadmill.PendingIncline is { } incline => incline,
+        _ => _value
+    };
 
     private async Task Increase()
     {
@@ -103,11 +110,10 @@
         switch (ControlType)
         {
             case TreadmillControlType.Incline:
-                await SetInclineByStep(true, _configuration.InclineIncrement);
+                await Treadmill.StepInclineAsync(up: true);
                 break;
             case TreadmillControlType.Speed:
-                // Use fixed 0.2 mph increment
-                await SetSpeedByStep(true, _speedStepKph);
+                await Treadmill.StepSpeedAsync(up: true);
                 break;
         }
     }
@@ -119,37 +125,15 @@
         switch (ControlType)
         {
             case TreadmillControlType.Incline:
-                await SetInclineByStep(false, _configuration.InclineIncrement);
+                await Treadmill.StepInclineAsync(up: false);
                 break;
             case TreadmillControlType.Speed:
-                // Use fixed 0.2 mph decrement
-                await SetSpeedByStep(false, _speedStepKph);
+                await Treadmill.StepSpeedAsync(up: false);
                 break;
         }
     }
  
     
-    // Realistic minimum (0.5 km/h = 0.3 mph); the treadmill's reported range is applied by the manager.
-    private const decimal MinimumSpeedKph = 0.5m;
-
-    private async Task SetSpeedByStep(bool increase, decimal step)
-    {
-        var appState = AppState.GetCurrentAppStateInfo();
-        var data = appState.TreadmillTelemetry.Values[TreadmillTelemetryProperty.InstantaneousSpeed];
-        var currentSpeed = data.AsMetric().Value;
-        var target = increase ? currentSpeed + step : currentSpeed - step;
-        await Treadmill.SetSpeedAsync(Math.Max(target, MinimumSpeedKph));
-    }
-
-    // The treadmill's reported incline range is applied by the manager.
-    private async Task SetInclineByStep(bool increase, decimal step)
-    {
-        var appState = AppState.GetCurrentAppStateInfo();
-        var data = appState.TreadmillTelemetry.Values[TreadmillTelemetryProperty.Incline];
-        var currentIncline = data.Value;
-        var target = increase ? currentIncline + step : currentIncline - step;
-        await Treadmill.SetInclineAsync(target);
-    }
     
  
     public void Dispose()
