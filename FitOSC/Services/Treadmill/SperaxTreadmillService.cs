@@ -332,6 +332,9 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
         var handrailDown = frame[7] == HandrailDown;
         if (imperial != _imperial || handrailDown != _handrailDown)
         {
+            // A raw speed only means something in the unit it was set in; this frame's report replaces it.
+            if (imperial != _imperial)
+                _speed.Reset();
             _imperial = imperial;
             _handrailDown = handrailDown;
             PublishConfiguration();
