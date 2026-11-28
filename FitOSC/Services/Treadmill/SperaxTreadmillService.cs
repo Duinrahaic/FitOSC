@@ -1,0 +1,504 @@
+using FitOSC.Services.State;
+using FitOSC.Utilities.BLE;
+
+namespace FitOSC.Services.Treadmill;
+
+/// <summary>
+/// Experimental: Evaluating driver
+/// </summary>
+[TreadmillDriver(TreadmillType.Sperax, "Sperax / SPX Fitness", "Sperax, Mahrole and other walking pads that use the SPX Fitness app",
+    Experimental = true, AdvertisedServices = ["0000fff0-0000-1000-8000-00805f9b34fb"])]
+public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppStateService appState,
+    BaseBluetoothClient client) : SerialTreadmillService(logger, appState, client)
+{
+    private static readonly SerialChannel Channel = new(
+        Guid.Parse("0000fff0-0000-1000-8000-00805f9b34fb"),
+        Guid.Parse("0000fff1-0000-1000-8000-00805f9b34fb"),
+        Guid.Parse("0000fff2-0000-1000-8000-00805f9b34fb"));
+
+    private const byte FrameStart = 0xF5;
+    private const byte FrameEnd = 0xFA;
+    private const byte EscapeByte = 0xF0;
+    private const ushort CrcPolynomial = 0xA327;
+    private const int FrameOverhead = 6; // start, length, zero, CRC (2), end
+    private const int MaxFrameLength = 64;
+
+    private const byte DeviceInfoCommand = 0x01;
+    private const byte RunControlCommand = 0x15;
+    private const byte LiveDataCommand = 0x19;
+
+    // Shortest replies that hold every byte read from them: payload end + CRC + end byte.
+    private const int DeviceInfoLength = 21 + 3;
+    private const int LiveDataLength = 19 + 3;
+
+    private const byte RunControlStop = 0x00;
+    private const byte RunControlRun = 0x01;
+    private const byte RunControlPause = 0x02;
+
+    // The app starts the belt with this speed byte and lets the pad pick its starting speed.
+    private const byte StartSpeedRaw = 0x02;
+
+    // The pad limits the belt to 4.9 km/h (3.0 mph) while the handrail is folded down.
+    private const byte HandrailDown = 0x01;
+    private const byte HandrailMaxSpeedMetricRaw = 49;
+    private const byte HandrailMaxSpeedImperialRaw = 30;
+
+    // Used until the pad reports its ranges, in tenths of km/h.
+    private const byte DefaultMinSpeedRaw = 10;
+    private const byte DefaultMaxSpeedRaw = 60;
+
+    private const decimal KilometresPerMile = 1.609344m;
+
+    // The app polls live data every 300 ms and asks for device info until the pad answers.
+    private const int DeviceInfoEveryTicks = 10;
+
+    private const int UnknownState = -1;
+
+    private readonly List<byte> _receiveBuffer = [];
+    private readonly CommandedValue _speed = new();
+    private readonly CommandedValue _incline = new();
+
+    private volatile bool _ready;
+    private volatile bool _deviceInfoKnown;
+    private volatile bool _imperial;
+    private volatile bool _handrailDown;
+    private volatile int _state = UnknownState;
+
+    // A speed or incline asked for before the belt runs, sent once it does.
+    private volatile bool _runControlPending;
+    private int _pollTicks;
+
+    // Speed ranges in tenths of each unit; zero imperial values mean the pad did not report them.
+    private byte _minSpeedMetricRaw = DefaultMinSpeedRaw;
+    private byte _maxSpeedMetricRaw = DefaultMaxSpeedRaw;
+    private byte _minSpeedImperialRaw;
+    private byte _maxSpeedImperialRaw;
+    private byte _minIncline;
+    private byte _maxIncline;
+
+    private byte _speedRaw;
+    private byte _inclineRaw;
+    private readonly SessionCounter _calories = new();
+    private readonly SessionCounter _steps = new();
+
+    // The pad reports neither distance nor elapsed time; both are counted from live data while the belt moves.
+    private decimal _distanceMeters;
+    private decimal _elapsedSeconds;
+    private long _lastDataAt;
+
+    protected override IReadOnlyList<SerialChannel> Channels { get; } = [Channel];
+
+    protected override TimeSpan PollInterval { get; } = TimeSpan.FromMilliseconds(300);
+
+    protected override bool IsReady => _ready;
+
+    private SperaxState? State => _state == UnknownState ? null : (SperaxState)_state;
+
+    protected override async Task OnConnectedAsync()
+    {
+        PublishConfiguration();
+        await WriteAsync(Frame(DeviceInfoCommand));
+    }
+
+    protected override void OnDisconnected()
+    {
+        _receiveBuffer.Clear();
+        _ready = false;
+        _deviceInfoKnown = false;
+        _state = UnknownState;
+        _runControlPending = false;
+        _pollTicks = 0;
+        _lastDataAt = 0;
+        _speed.Reset();
+        _incline.Reset();
+        _calories.Clear();
+        _steps.Clear();
+    }
+
+    protected override Task PollAsync()
+    {
+        if (!_deviceInfoKnown && _pollTicks++ % DeviceInfoEveryTicks == 0)
+            return WriteAsync(Frame(DeviceInfoCommand));
+        return WriteAsync(Frame(LiveDataCommand));
+    }
+
+    public override Task StartAsync() => WriteAsync(RunControlFrame(RunControlRun, StartSpeedRaw, 0));
+
+    public override Task PauseAsync()
+    {
+        _runControlPending = false;
+        return WriteAsync(RunControlFrame(RunControlPause, 0, 0));
+    }
+
+    public override Task StopAsync()
+    {
+        _runControlPending = false;
+        return WriteAsync(RunControlFrame(RunControlStop, 0, 0));
+    }
+
+    public override Task SetSpeedAsync(decimal speed)
+    {
+        var raw = Math.Clamp(ToRawSpeed(speed), MinSpeedRaw, MaxSpeedRaw);
+        _speed.Command(raw);
+        Logger.LogInformation("Setting Sperax speed: {Speed:F1} km/h", FromRawSpeed(raw));
+        return SendRunControlAsync();
+    }
+
+    public override Task SetInclineAsync(decimal incline)
+    {
+        if (_maxIncline <= _minIncline)
+        {
+            Logger.LogInformation("This Sperax pad has no incline control");
+            return Task.CompletedTask;
+        }
+
+        _incline.Command((byte)Math.Clamp(Math.Round(incline, MidpointRounding.AwayFromZero), _minIncline, _maxIncline));
+        return SendRunControlAsync();
+    }
+
+    public override Task GetTreadmillConfigurationAsync()
+    {
+        PublishConfiguration();
+        return Task.CompletedTask;
+    }
+
+    public override TreadmillTelemetry TranslateData(byte[] data) => Telemetry();
+
+    /// <summary>
+    /// Speed and incline travel together in the run command, which also starts the belt, so a change asked for while
+    /// the belt is not running waits until it is.
+    /// </summary>
+    private Task SendRunControlAsync()
+    {
+        if (State is not { } state || !AcceptsRunControl(state))
+        {
+            _runControlPending = true;
+            Logger.LogInformation("Sperax speed and incline will apply once the belt runs");
+            return Task.CompletedTask;
+        }
+
+        _runControlPending = false;
+        return WriteAsync(RunControlFrame(RunControlRun, _speed.Value, _incline.Value));
+    }
+
+    protected override void OnNotification(byte[] data)
+    {
+        // A frame runs from its start byte to its end byte and may span several notifications.
+        if (data.Length > 0 && data[0] == FrameStart)
+            _receiveBuffer.Clear();
+        else if (_receiveBuffer.Count == 0)
+        {
+            Logger.LogDebug("Ignoring Sperax data outside a frame {Data}", Convert.ToHexString(data));
+            return;
+        }
+
+        _receiveBuffer.AddRange(data);
+        if (_receiveBuffer.Count > MaxFrameLength)
+        {
+            Logger.LogDebug("Dropping oversized Sperax frame {Frame}", Convert.ToHexString(_receiveBuffer.ToArray()));
+            _receiveBuffer.Clear();
+            return;
+        }
+
+        if (_receiveBuffer[^1] != FrameEnd)
+            return;
+
+        var frame = Unescape(_receiveBuffer);
+        _receiveBuffer.Clear();
+        if (frame.Length < FrameOverhead + 1 || !HasValidCrc(frame))
+        {
+            Logger.LogDebug("Ignoring malformed Sperax frame {Frame}", Convert.ToHexString(frame));
+            return;
+        }
+
+        _ready = true;
+        switch (frame[3])
+        {
+            case DeviceInfoCommand when frame.Length >= DeviceInfoLength:
+                HandleDeviceInfo(frame);
+                break;
+            case LiveDataCommand when frame.Length >= LiveDataLength:
+                HandleLiveData(frame);
+                break;
+            default:
+                Logger.LogDebug("Ignoring unrecognised Sperax frame {Frame}", Convert.ToHexString(frame));
+                break;
+        }
+    }
+
+    private void HandleDeviceInfo(byte[] frame)
+    {
+        _deviceInfoKnown = true;
+        _imperial = frame[20] != 0;
+
+        if (IsUsableRange(frame[12], frame[13]))
+            (_minSpeedMetricRaw, _maxSpeedMetricRaw) = (frame[12], frame[13]);
+        else
+            Logger.LogWarning("Ignoring Sperax km/h speed range {Min}-{Max}", frame[12], frame[13]);
+
+        (_minSpeedImperialRaw, _maxSpeedImperialRaw) = IsUsableRange(frame[14], frame[15])
+            ? (frame[14], frame[15])
+            : ((byte)0, (byte)0);
+        (_minIncline, _maxIncline) = frame[17] > frame[16] ? (frame[16], frame[17]) : ((byte)0, (byte)0);
+
+        Logger.LogInformation(
+            "Sperax pad reported speed range {Min:F1}-{Max:F1} km/h, incline {MinIncline}-{MaxIncline}, {Unit}",
+            FromRawSpeed(MinSpeedRaw), FromRawSpeed(MaxSpeedRaw), _minIncline, _maxIncline, _imperial ? "mph" : "km/h");
+        PublishConfiguration();
+    }
+
+    private void HandleLiveData(byte[] frame)
+    {
+        var imperial = frame[8] != 0;
+        var handrailDown = frame[7] == HandrailDown;
+        if (imperial != _imperial || handrailDown != _handrailDown)
+        {
+            _imperial = imperial;
+            _handrailDown = handrailDown;
+            PublishConfiguration();
+        }
+
+        var state = (SperaxState)frame[6];
+        HandleState(state);
+
+        var moving = IsBeltMoving(state);
+        _speedRaw = moving ? frame[17] : (byte)0;
+        _inclineRaw = frame[18];
+        _speed.Report(frame[17]);
+        _incline.Report(_inclineRaw);
+        _calories.Update((frame[13] << 8) | frame[14]);
+        _steps.Update((frame[15] << 8) | frame[16]);
+
+        var now = Environment.TickCount64;
+        if (_lastDataAt != 0 && moving)
+        {
+            var seconds = (now - _lastDataAt) / 1000m;
+            _elapsedSeconds += seconds;
+            _distanceMeters += FromRawSpeed(_speedRaw) / 3.6m * seconds;
+        }
+        _lastDataAt = now;
+
+        RaiseData(Telemetry());
+    }
+
+    private void HandleState(SperaxState state)
+    {
+        var previous = State;
+        if (state == previous)
+            return;
+
+        _state = (int)state;
+        Logger.LogInformation("Sperax pad state {State}", state);
+
+        // A new workout starts from a cleared console; a resumed one keeps its counters.
+        if (previous is { } last && AcceptsRunControl(state) && !AcceptsRunControl(last) && !IsHeld(last))
+        {
+            _calories.Restart();
+            _steps.Restart();
+            _distanceMeters = 0;
+            _elapsedSeconds = 0;
+        }
+
+        if (state == SperaxState.StandbyError)
+            Logger.LogWarning("Sperax pad reported an error");
+        else if (state == SperaxState.StandbyUnlocked)
+            Logger.LogWarning("Sperax pad safety key is out");
+
+        if (_runControlPending && state is SperaxState.Running or SperaxState.Reverse)
+        {
+            _runControlPending = false;
+            _ = WriteAsync(RunControlFrame(RunControlRun, _speed.Value, _incline.Value));
+        }
+
+        // Slowing down leads into a pause or a stop; the state that follows decides.
+        if (state == SperaxState.Decelerating && previous != null)
+            return;
+
+        RaiseState(state switch
+        {
+            _ when AcceptsRunControl(state) => TreadmillState.Running,
+            SperaxState.StandbyPause or SperaxState.StandbyPauseDelayedClear => TreadmillState.Paused,
+            _ => TreadmillState.Stopped
+        });
+    }
+
+    private TreadmillTelemetry Telemetry()
+    {
+        var speed = FromRawSpeed(_speedRaw);
+        return SerialTreadmillService.Telemetry(
+            (TreadmillTelemetryProperty.InstantaneousSpeed, speed),
+            (TreadmillTelemetryProperty.InstantaneousPace, PaceFromSpeed(speed)),
+            (TreadmillTelemetryProperty.Incline, _inclineRaw),
+            (TreadmillTelemetryProperty.ElapsedTime, Math.Floor(_elapsedSeconds)),
+            (TreadmillTelemetryProperty.TotalDistance, Math.Floor(_distanceMeters)),
+            (TreadmillTelemetryProperty.Calories, _calories.Value),
+            (TreadmillTelemetryProperty.StepCount, _steps.Value));
+    }
+
+    private void PublishConfiguration() =>
+        RaiseConfiguration(new TreadmillConfiguration
+        {
+            MinSpeed = FromRawSpeed(MinSpeedRaw),
+            MaxSpeed = FromRawSpeed(MaxSpeedRaw),
+            SpeedIncrement = FromRawSpeed(1),
+            MinIncline = _minIncline,
+            MaxIncline = _maxIncline,
+            InclineIncrement = _maxIncline > _minIncline ? 1 : 0,
+            Commands = TreadmillCommands.All
+        });
+
+    private byte MinSpeedRaw => _imperial
+        ? _maxSpeedImperialRaw > 0 ? _minSpeedImperialRaw : MetricToImperialRaw(_minSpeedMetricRaw)
+        : _minSpeedMetricRaw;
+
+    private byte MaxSpeedRaw
+    {
+        get
+        {
+            var max = _imperial
+                ? _maxSpeedImperialRaw > 0 ? _maxSpeedImperialRaw : MetricToImperialRaw(_maxSpeedMetricRaw)
+                : _maxSpeedMetricRaw;
+            if (_handrailDown)
+                max = Math.Min(max, _imperial ? HandrailMaxSpeedImperialRaw : HandrailMaxSpeedMetricRaw);
+            return Math.Max(max, MinSpeedRaw);
+        }
+    }
+
+    // One raw step is 0.1 of the pad's unit: 0.1 km/h, or 0.1 mph in imperial mode.
+    private decimal FromRawSpeed(byte raw) => _imperial ? raw / 10m * KilometresPerMile : raw / 10m;
+
+    private byte ToRawSpeed(decimal kph)
+    {
+        var tenths = Math.Round((_imperial ? kph / KilometresPerMile : kph) * 10, MidpointRounding.AwayFromZero);
+        return (byte)Math.Clamp(tenths, 0, 255);
+    }
+
+    private static byte MetricToImperialRaw(byte metricRaw) =>
+        (byte)Math.Round(metricRaw / KilometresPerMile, MidpointRounding.AwayFromZero);
+
+    private static bool IsUsableRange(byte min, byte max) => max > 0 && min <= max;
+
+    private static bool AcceptsRunControl(SperaxState state) =>
+        state is SperaxState.Running or SperaxState.Reverse or SperaxState.Countdown1 or SperaxState.Countdown2
+            or SperaxState.Countdown3;
+
+    private static bool IsBeltMoving(SperaxState state) =>
+        state is SperaxState.Running or SperaxState.Reverse or SperaxState.Decelerating;
+
+    // Paused, or slowing towards a pause or stop: the workout is not over yet.
+    private static bool IsHeld(SperaxState state) =>
+        state is SperaxState.StandbyPause or SperaxState.StandbyPauseDelayedClear or SperaxState.Decelerating;
+
+    private static byte[] RunControlFrame(byte control, byte speedRaw, byte incline) =>
+        Frame(RunControlCommand, control, speedRaw, incline);
+
+    /// <summary>Builds <c>F5 length 00 payload CRC FA</c>, escaping every inner byte from F0 up.</summary>
+    private static byte[] Frame(params byte[] payload)
+    {
+        byte[] body = [FrameStart, (byte)(payload.Length + FrameOverhead), 0x00, .. payload];
+        var crc = Crc(body);
+
+        var frame = new List<byte>(body.Length * 2 + 3) { FrameStart };
+        foreach (var b in body.AsSpan(1))
+            AddEscaped(frame, b);
+        AddEscaped(frame, (byte)crc);
+        AddEscaped(frame, (byte)(crc >> 8));
+        frame.Add(FrameEnd);
+        return frame.ToArray();
+    }
+
+    private static void AddEscaped(List<byte> frame, byte b)
+    {
+        if (b >= EscapeByte)
+        {
+            frame.Add(EscapeByte);
+            frame.Add((byte)(b & 0x0F));
+        }
+        else
+        {
+            frame.Add(b);
+        }
+    }
+
+    private static byte[] Unescape(List<byte> received)
+    {
+        var frame = new List<byte>(received.Count) { received[0] };
+        for (var i = 1; i < received.Count - 1; i++)
+        {
+            if (received[i] == EscapeByte && i + 1 < received.Count - 1)
+                frame.Add((byte)(EscapeByte | received[++i]));
+            else
+                frame.Add(received[i]);
+        }
+        frame.Add(received[^1]);
+        return frame.ToArray();
+    }
+
+    private static bool HasValidCrc(byte[] frame)
+    {
+        var crc = Crc(frame.AsSpan(0, frame.Length - 3));
+        return frame[^3] == (byte)crc && frame[^2] == (byte)(crc >> 8);
+    }
+
+    private static ushort Crc(ReadOnlySpan<byte> bytes)
+    {
+        ushort crc = 0xFFFF;
+        foreach (var b in bytes)
+        {
+            crc ^= b;
+            for (var bit = 0; bit < 8; bit++)
+                crc = (crc & 1) != 0 ? (ushort)((crc >> 1) ^ CrcPolynomial) : (ushort)(crc >> 1);
+        }
+        return crc;
+    }
+
+    /// <summary>
+    /// Experimental: Evaluating driver
+    /// </summary>
+    private sealed class SessionCounter
+    {
+        private int? _baseline;
+        private int _value;
+
+        public int Value => _value;
+
+        public void Update(int raw)
+        {
+            _baseline ??= raw;
+            if (raw < _baseline)
+                _baseline = 0;
+            _value = raw - _baseline.Value;
+        }
+
+        /// <summary>Counts from zero, for a console that has just cleared its counters.</summary>
+        public void Restart()
+        {
+            _baseline = 0;
+            _value = 0;
+        }
+
+        /// <summary>Forgets the baseline, so the next value seen becomes zero.</summary>
+        public void Clear()
+        {
+            _baseline = null;
+            _value = 0;
+        }
+    }
+
+    private enum SperaxState : byte
+    {
+        StandbyStop = 0x00,
+        StandbyPause = 0x01,
+        StandbyPauseDelayedClear = 0x02,
+        StandbyError = 0x03,
+        StandbyUnlocked = 0x04,
+        Decelerating = 0x0F,
+        Running = 0x10,
+        Countdown1 = 0x11,
+        Countdown2 = 0x12,
+        Countdown3 = 0x13,
+        Reverse = 0x20,
+        Vibration = 0x50,
+        Sleep = 0xF0,
+    }
+}

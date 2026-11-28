@@ -14,4 +14,5 @@ public enum TreadmillType
     Bowflex = 9,
     WahooKickrRun = 10,
     EsLinker = 11,
+    Sperax = 12,
 }
