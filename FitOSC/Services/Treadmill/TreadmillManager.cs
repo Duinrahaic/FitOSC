@@ -3,6 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using FitOSC.Models;
 using FitOSC.Services.Configuration;
 using FitOSC.Services.State;
+using FitOSC.Utilities;
 using FitOSC.Utilities.BLE;
 using FitOSC.Utilities.BLE.ESPHome;
 
@@ -425,9 +426,33 @@ public class TreadmillManager(ILoggerFactory loggerFactory, AppStateService appS
     /// <param name="speed">Speed in km/h.</param>
     public async Task SetSpeedAsync(decimal speed)
     {
-        if (Accepting(TreadmillCommands.Speed, out var active, out var configuration))
-            await active.SetSpeedAsync(ClampToRange(speed, configuration.MinSpeed, configuration.MaxSpeed));
+        if (!Accepting(TreadmillCommands.Speed, out var active, out var configuration))
+            return;
+
+        var target = ClampToRange(speed, configuration.MinSpeed, configuration.MaxSpeed);
+        _speedTarget.Set(ToIncrement(target, configuration.SpeedIncrement));
+        await active.SetSpeedAsync(target);
     }
+
+    /// <summary>
+    /// Moves speed to the next 0.2 mph or 0.3 km/h mark in the user's units, never below
+    /// <see cref="MinimumStepSpeed"/>. Steps build on the last target while the belt is still reaching it, so every
+    /// press counts.
+    /// </summary>
+    public Task StepSpeedAsync(bool up)
+    {
+        var imperial = appState.Units == MeasurementType.Imperial;
+        var step = imperial ? ImperialSpeedStep : MetricSpeedStep;
+        var kph = _speedTarget.From(Reported(TreadmillTelemetryProperty.InstantaneousSpeed));
+
+        // On marks rather than adding to the current speed, so the shown speed moves evenly and lands on round values.
+        var marks = Math.Round(imperial ? kph.ConvertKphToMph() : kph, 1, MidpointRounding.AwayFromZero) / step;
+        var target = (up ? Math.Floor(marks) + 1 : Math.Ceiling(marks) - 1) * step;
+        return SetSpeedAsync(Math.Max(imperial ? target.ConvertMphToKph() : target, MinimumStepSpeed));
+    }
+
+    private const decimal ImperialSpeedStep = 0.2m; // mph
+    private const decimal MetricSpeedStep = 0.3m; // km/h
 
     /// <summary>
     /// Sets treadmill incline, within the range the treadmill reported.
@@ -435,8 +460,64 @@ public class TreadmillManager(ILoggerFactory loggerFactory, AppStateService appS
     /// <param name="incline">Incline in percent grade.</param>
     public async Task SetInclineAsync(decimal incline)
     {
-        if (Accepting(TreadmillCommands.Incline, out var active, out var configuration))
-            await active.SetInclineAsync(ClampToRange(incline, configuration.MinIncline, configuration.MaxIncline));
+        if (!Accepting(TreadmillCommands.Incline, out var active, out var configuration))
+            return;
+
+        var target = ClampToRange(incline, configuration.MinIncline, configuration.MaxIncline);
+        _inclineTarget.Set(ToIncrement(target, configuration.InclineIncrement));
+        await active.SetInclineAsync(target);
+    }
+
+    /// <summary>
+    /// Changes incline by the treadmill's increment, up or down; steps build on the last target like speed steps.
+    /// </summary>
+    public Task StepInclineAsync(bool up)
+    {
+        var configuration = appState.LatestConfiguration;
+        if (configuration is not { SupportsIncline: true })
+            return Task.CompletedTask;
+
+        var step = up ? configuration.InclineIncrement : -configuration.InclineIncrement;
+        return SetInclineAsync(_inclineTarget.From(Reported(TreadmillTelemetryProperty.Incline)) + step);
+    }
+
+    /// <summary>Speed steps stop here (0.3 mph) even when the treadmill reports a lower minimum.</summary>
+    public const decimal MinimumStepSpeed = 0.5m;
+
+    private readonly StepTarget _speedTarget = new();
+    private readonly StepTarget _inclineTarget = new();
+
+    /// <summary>The speed just asked for (km/h), while the belt may still be reaching it; otherwise null.</summary>
+    public decimal? PendingSpeed => _speedTarget.Pending;
+
+    /// <summary>The incline just asked for (%), while the deck may still be reaching it; otherwise null.</summary>
+    public decimal? PendingIncline => _inclineTarget.Pending;
+
+    private decimal Reported(TreadmillTelemetryProperty property) =>
+        appState.LatestData?.GetTelemetryValue(property)?.Value ?? 0m;
+
+    // What the treadmill will be sent, so a step from it moves by the same amount every time.
+    private static decimal ToIncrement(decimal value, decimal increment) =>
+        increment > 0 ? Math.Round(value / increment, MidpointRounding.AwayFromZero) * increment : value;
+
+    /// <summary>
+    /// The last target, used as the base for the next step for a few seconds: a treadmill reports its belt or deck
+    /// moving toward a new target, and stepping from that report would repeat the same target.
+    /// </summary>
+    private sealed class StepTarget
+    {
+        private static readonly TimeSpan SettleTime = TimeSpan.FromSeconds(3);
+
+        private sealed record Target(decimal Value, long At);
+
+        private Target? _last;
+
+        public void Set(decimal value) => _last = new Target(value, Environment.TickCount64);
+
+        public decimal? Pending =>
+            _last is { } last && Environment.TickCount64 - last.At < SettleTime.TotalMilliseconds ? last.Value : null;
+
+        public decimal From(decimal reported) => Pending ?? reported;
     }
 
     /// <summary>
