@@ -10,12 +10,14 @@
             <label>
                 <input type="radio" name="@(_id + "-type")" disabled="@Disabled"
                        checked="@(Settings.Type == BluetoothConnectionType.Local)"
-                       @onchange="() => SetType(BluetoothConnectionType.Local)" /><span>This PC</span>
+                       @onchange="() => SetType(BluetoothConnectionType.Local)" />
+                <span><i class="fa-solid fa-desktop" aria-hidden="true"></i>This PC</span>
             </label>
             <label>
                 <input type="radio" name="@(_id + "-type")" disabled="@Disabled"
                        checked="@(Settings.Type == BluetoothConnectionType.ESPHome)"
-                       @onchange="() => SetType(BluetoothConnectionType.ESPHome)" /><span>ESPHome relay</span>
+                       @onchange="() => SetType(BluetoothConnectionType.ESPHome)" />
+                <span><i class="fa-solid fa-tower-broadcast" aria-hidden="true"></i>ESPHome relay</span>
             </label>
         </div>
     </div>

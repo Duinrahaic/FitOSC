@@ -2495,6 +2495,10 @@ html .app main {
   text-align: center;
   white-space: nowrap;
 }
+.bt-connection-choice span > i {
+  flex: none;
+  margin-inline-end: 6px;
+}
 .bt-connection-choice input:checked + span {
   background: #2c2c2c;
   color: #fff;
