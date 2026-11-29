@@ -37,6 +37,10 @@ namespace FitOSC.Utilities.BLE
 
         private static readonly TimeSpan ScanTimeout = TimeSpan.FromSeconds(10);
 
+        // How long a service answered by the device may take to report its link as connected.
+        private static readonly TimeSpan LinkUpTimeout = TimeSpan.FromSeconds(5);
+        private static readonly TimeSpan LinkUpPollInterval = TimeSpan.FromMilliseconds(100);
+
         private Guid _lastServiceUuid;
 
         // How long the current link has been usable, for diagnosing drops.
@@ -347,10 +351,11 @@ namespace FitOSC.Utilities.BLE
             logger.LogInformation("GATT session for {Name} ({Addr:X}): status {Status}, keep-alive {Maintain}, can maintain {CanMaintain}",
                 _device.Name, address, _gattSession.SessionStatus, _gattSession.MaintainConnection, _gattSession.CanMaintainConnection);
 
-            // Windows answers from its GATT cache first, which is empty for a device it has not fully
-            // discovered yet, so a miss asks the device itself.
+            // Windows answers from its GATT cache first. That cache is empty for a device it has not discovered yet, and
+            // a cached answer for one it has opens no link, so either case asks the device itself, which connects it.
             var result = await _device.GetGattServicesForUuidAsync(serviceUuid).AsTask(cancellationToken);
-            if (result.Status != GattCommunicationStatus.Success || result.Services.Count == 0)
+            if (result.Status != GattCommunicationStatus.Success || result.Services.Count == 0 ||
+                _device.ConnectionStatus != BluetoothConnectionStatus.Connected)
                 result = await _device.GetGattServicesForUuidAsync(serviceUuid, BluetoothCacheMode.Uncached)
                     .AsTask(cancellationToken);
             if (result.Status != GattCommunicationStatus.Success || result.Services.Count == 0)
@@ -363,6 +368,19 @@ namespace FitOSC.Utilities.BLE
             }
 
             _service = result.Services[0];
+
+            // The link can report connected a moment after the device answered; subscribing needs it up.
+            var linkWait = Stopwatch.StartNew();
+            while (_device.ConnectionStatus != BluetoothConnectionStatus.Connected && linkWait.Elapsed < LinkUpTimeout)
+                await Task.Delay(LinkUpPollInterval, cancellationToken);
+            if (_device.ConnectionStatus != BluetoothConnectionStatus.Connected)
+            {
+                logger.LogWarning("{Name} answered with service {ServiceUuid} but its link did not come up within {Timeout} s",
+                    _device.Name, serviceUuid, LinkUpTimeout.TotalSeconds);
+                await TearDownAsync();
+                return false;
+            }
+
             _linkAge.Restart();
             logger.LogInformation("Connected to {Name} ({Addr:X}) with service {ServiceUuid}; link status {Status}",
                 _device.Name, address, serviceUuid, _device.ConnectionStatus);
@@ -691,7 +709,9 @@ namespace FitOSC.Utilities.BLE
             output.AppendLine($"Services Found: {servicesResult.Services.Count}");
             output.AppendLine("─────────────────────────────────────────────");
 
-            // These are separate handles from the session's own service, so release them once described.
+            // Windows hands back the session's own service object among these, so disposing it would close the session's
+            // characteristics; only the others are released once described.
+            var sessionService = _service.Uuid;
             try
             {
                 foreach (var service in servicesResult.Services)
@@ -714,7 +734,7 @@ namespace FitOSC.Utilities.BLE
             }
             finally
             {
-                foreach (var service in servicesResult.Services)
+                foreach (var service in servicesResult.Services.Where(service => service.Uuid != sessionService))
                     service.Dispose();
             }
 
