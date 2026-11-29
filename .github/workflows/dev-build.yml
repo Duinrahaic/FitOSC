@@ -76,7 +76,10 @@ jobs:
           --outputDir ./releases --channel dev --pre --publish --tag "v$env:DEV_VERSION"
           --targetCommitish ${{ github.sha }} --releaseName "FitOSC $env:DEV_VERSION"
 
+      # Housekeeping after the release is out: a GitHub API error here must not fail the build, and the next run
+      # prunes whatever this one missed.
       - name: Remove old dev builds
+        continue-on-error: true
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
