@@ -119,8 +119,6 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
     protected override async Task OnConnectedAsync()
     {
         PublishConfiguration();
-        // Shows what the pad exposes and allows on each characteristic, for pads that answer nothing.
-        Logger.LogInformation("Sperax pad GATT table:{Table}", await Client.GetDeviceInfoAsync());
         await WriteAsync(Frame(DeviceInfoCommand));
     }
 

@@ -706,7 +706,9 @@ namespace FitOSC.Utilities.BLE
             output.AppendLine($"Services Found: {servicesResult.Services.Count}");
             output.AppendLine("─────────────────────────────────────────────");
 
-            // These are separate handles from the session's own service, so release them once described.
+            // Windows hands back the session's own service object among these, so disposing it would close the session's
+            // characteristics; only the others are released once described.
+            var sessionService = _service.Uuid;
             try
             {
                 foreach (var service in servicesResult.Services)
@@ -729,7 +731,7 @@ namespace FitOSC.Utilities.BLE
             }
             finally
             {
-                foreach (var service in servicesResult.Services)
+                foreach (var service in servicesResult.Services.Where(service => service.Uuid != sessionService))
                     service.Dispose();
             }
 
