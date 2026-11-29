@@ -38,9 +38,9 @@ public abstract class SerialTreadmillService(ILogger logger, AppStateService app
     private int _writes;
     private int _failedWrites;
 
-    // A tester's log shows the conversation with the treadmill: the opening exchange in full, then every frame that
-    // differs from the one before it, so a start or a speed change is logged while repeated polls are not. The file only
-    // receives Information and up.
+    // For a driver that asks for it, a tester's log shows the conversation with the treadmill: the opening exchange in
+    // full, then every frame that differs from the one before it, so a start or a speed change is logged while repeated
+    // polls are not. The file only receives Information and up.
     private readonly FrameTrace _sentTrace = new();
     private readonly FrameTrace _receivedTrace = new();
 
@@ -71,6 +71,9 @@ public abstract class SerialTreadmillService(ILogger logger, AppStateService app
 
     /// <summary>Whether the protocol handshake has finished; connecting waits for it.</summary>
     protected virtual bool IsReady => true;
+
+    /// <summary>Whether the frames sent and received are logged; off unless a driver turns it on.</summary>
+    protected virtual bool TracesFrames => false;
 
     private static readonly TimeSpan ReadyCheckInterval = TimeSpan.FromMilliseconds(100);
 
@@ -174,7 +177,7 @@ public abstract class SerialTreadmillService(ILogger logger, AppStateService app
             return false;
 
         var write = Interlocked.Increment(ref _writes);
-        if (_sentTrace.ShouldLog(write, frame))
+        if (TracesFrames && _sentTrace.ShouldLog(write, frame))
             Logger.LogInformation("Sent #{Index} {Frame}", write, Convert.ToHexString(frame));
         if (await Client.WriteAsync(channel.Write, frame, cancellationToken: _sessionToken))
             return true;
@@ -197,7 +200,7 @@ public abstract class SerialTreadmillService(ILogger logger, AppStateService app
         var count = Interlocked.Increment(ref _notifications);
         var gap = count == 1 ? 0 : SecondsSinceLastNotification();
         Interlocked.Exchange(ref _lastNotificationAt, Environment.TickCount64);
-        if (_receivedTrace.ShouldLog(count, data))
+        if (TracesFrames && _receivedTrace.ShouldLog(count, data))
             Logger.LogInformation("Received #{Index} {Data}", count, Convert.ToHexString(data));
         if (count == 1)
             Logger.LogInformation("First notification {Age:F1} s into the session", _sessionAge.Elapsed.TotalSeconds);

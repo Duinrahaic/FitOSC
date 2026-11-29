@@ -129,6 +129,9 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
 
     protected override bool IsReady => _ready;
 
+    // A tester's log is the only view of what an untested pad answers.
+    protected override bool TracesFrames => true;
+
     private SperaxState? State => _state == UnknownState ? null : (SperaxState)_state;
 
     protected override async Task OnConnectedAsync()
