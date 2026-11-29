@@ -39,10 +39,11 @@ public abstract class SerialTreadmillService(ILogger logger, AppStateService app
     private int _failedWrites;
 
     // For a driver that asks for it, a tester's log shows the conversation with the treadmill: the opening exchange in
-    // full, then every frame that differs from the one before it, so a start or a speed change is logged while repeated
-    // polls are not. The file only receives Information and up.
+    // full, then every frame sent that differs from the one before it, so a start or a speed change is logged while
+    // repeated polls are not. A reply can span several notifications, so what arrives after the opening is the driver's
+    // to log. The file only receives Information and up.
+    private const int OpeningFrames = 12;
     private readonly FrameTrace _sentTrace = new();
-    private readonly FrameTrace _receivedTrace = new();
 
     /// <summary>Channels to try in order; the first one the device exposes is used.</summary>
     protected abstract IReadOnlyList<SerialChannel> Channels { get; }
@@ -72,7 +73,7 @@ public abstract class SerialTreadmillService(ILogger logger, AppStateService app
     /// <summary>Whether the protocol handshake has finished; connecting waits for it.</summary>
     protected virtual bool IsReady => true;
 
-    /// <summary>Whether the frames sent and received are logged; off unless a driver turns it on.</summary>
+    /// <summary>Whether the conversation with the treadmill is traced in the log; off unless a driver turns it on.</summary>
     protected virtual bool TracesFrames => false;
 
     private static readonly TimeSpan ReadyCheckInterval = TimeSpan.FromMilliseconds(100);
@@ -104,7 +105,6 @@ public abstract class SerialTreadmillService(ILogger logger, AppStateService app
             _notifications = 0;
             _writes = 0;
             _sentTrace.Reset();
-            _receivedTrace.Reset();
             _failedWrites = 0;
             _sessionAge.Restart();
             Logger.LogInformation("Serial channel {Service} ready; polling every {Interval} ms", channel.Service,
@@ -200,7 +200,7 @@ public abstract class SerialTreadmillService(ILogger logger, AppStateService app
         var count = Interlocked.Increment(ref _notifications);
         var gap = count == 1 ? 0 : SecondsSinceLastNotification();
         Interlocked.Exchange(ref _lastNotificationAt, Environment.TickCount64);
-        if (TracesFrames && _receivedTrace.ShouldLog(count, data))
+        if (TracesFrames && count <= OpeningFrames)
             Logger.LogInformation("Received #{Index} {Data}", count, Convert.ToHexString(data));
         if (count == 1)
             Logger.LogInformation("First notification {Age:F1} s into the session", _sessionAge.Elapsed.TotalSeconds);
@@ -268,7 +268,6 @@ public abstract class SerialTreadmillService(ILogger logger, AppStateService app
     /// </summary>
     private sealed class FrameTrace
     {
-        private const int OpeningFrames = 12;
         private const int MaxLoggedPerSession = 150;
 
         private readonly object _gate = new();

@@ -75,6 +75,16 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
     private int _pollsWithoutReply;
     private int _lastStatus = -1;
 
+    // Diagnostics: live data logged in full when its safety key, state, handrail, unit, speed or incline byte changes,
+    // and every few seconds while anything else in it does, so a tester's log shows each field at work without a line
+    // per poll.
+    private static readonly int[] LiveDataStatusBytes = [5, 6, 7, 8, 17, 18];
+    private static readonly TimeSpan LiveDataSampleInterval = TimeSpan.FromSeconds(5);
+    private const int MaxLoggedLiveData = 500;
+    private byte[]? _loggedLiveData;
+    private long _liveDataLoggedAt;
+    private int _loggedLiveDataCount;
+
     private readonly List<byte> _receiveBuffer = [];
     private readonly CommandedValue _speed = new();
     private readonly CommandedValue _incline = new();
@@ -157,6 +167,9 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
         _lastRejection = null;
         _pollsWithoutReply = 0;
         _lastStatus = -1;
+        _loggedLiveData = null;
+        _liveDataLoggedAt = 0;
+        _loggedLiveDataCount = 0;
         _minSpeedMetricRaw = DefaultMinSpeedRaw;
         _maxSpeedMetricRaw = DefaultMaxSpeedRaw;
         _minSpeedImperialRaw = 0;
@@ -385,6 +398,11 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
         if (!_ready)
             Logger.LogInformation("First valid Sperax reply: command {Command:X2}, {Length} bytes", frame[3], frame.Length);
         _ready = true;
+
+        // A refusal is logged once per run of them: any other reply in between makes the next one news again.
+        if (frame[3] != StatusReply)
+            _lastStatus = -1;
+
         switch (frame[3])
         {
             case DeviceInfoCommand when frame.Length >= DeviceInfoLength:
@@ -488,6 +506,8 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
 
     private void HandleLiveData(byte[] frame)
     {
+        TraceLiveData(frame);
+
         var imperial = frame[8] != 0;
         var handrailDown = frame[7] == HandrailDown;
         if (imperial != _imperial || handrailDown != _handrailDown)
@@ -523,6 +543,27 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
 
         if (state is SperaxState.Running or SperaxState.Reverse)
             _ = SendHeldRunControlAsync();
+    }
+
+    private void TraceLiveData(byte[] frame)
+    {
+        if (_loggedLiveDataCount >= MaxLoggedLiveData)
+            return;
+
+        var now = Environment.TickCount64;
+        if (_loggedLiveData is { } last)
+        {
+            var statusChanged = LiveDataStatusBytes.Any(i => frame[i] != last[i]);
+            var sampleDue = now - _liveDataLoggedAt >= LiveDataSampleInterval.TotalMilliseconds
+                && !frame.AsSpan().SequenceEqual(last);
+            if (!statusChanged && !sampleDue)
+                return;
+        }
+
+        _loggedLiveData = frame;
+        _liveDataLoggedAt = now;
+        _loggedLiveDataCount++;
+        Logger.LogInformation("Sperax live data {Frame}", Convert.ToHexString(frame));
     }
 
     private void HandleState(SperaxState state)
