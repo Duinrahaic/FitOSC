@@ -1,9 +1,10 @@
 # Sperax / SPX Fitness driver checklist
 
-Treadmill Type: **Sperax / SPX Fitness (Experimental)**. Shared steps (build, connecting, evidence, reconnect) are in
+Treadmill Type: **Sperax / SPX Fitness**. Shared steps (build, connecting, evidence, reconnect) are in
 [README.md](README.md).
 
-Status: not yet tested on hardware.
+Status: tested by its owner on a Mahrole_PT1 (manual incline) on 2026-11-29; connecting, readings, start, pause, stop and
+speed work. Incline control needs a pad with motorised incline and is not tested.
 
 ## What the driver does
 
