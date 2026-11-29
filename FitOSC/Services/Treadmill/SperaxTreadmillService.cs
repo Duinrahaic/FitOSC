@@ -39,6 +39,7 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
     private const byte RunControlStop = 0x00;
     private const byte RunControlRun = 0x01;
     private const byte RunControlPause = 0x02;
+    private const byte RunControlReverse = 0x03;
 
     // The app starts the belt with this speed byte and lets the pad pick its starting speed.
     private const byte StartSpeedRaw = 0x02;
@@ -53,6 +54,9 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
     private const byte DefaultMaxSpeedRaw = 60;
 
     private const decimal KilometresPerMile = 1.609344m;
+
+    // The pad counts calories in tenths of a kcal.
+    private const decimal CaloriesPerKcal = 10m;
 
     // The app polls live data every 300 ms and asks for device info until the pad answers.
     private const int DeviceInfoEveryTicks = 10;
@@ -112,7 +116,8 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
     private readonly SessionCounter _calories = new();
     private readonly SessionCounter _steps = new();
 
-    // The pad reports neither distance nor elapsed time; both are counted from live data while the belt moves.
+    // Counted here from speed while the belt moves, as the app's workout screens do. The pad's live data also carries
+    // its own time and distance, in units not confirmed on hardware yet.
     private decimal _distanceMeters;
     private decimal _elapsedSeconds;
     private long _lastDataAt;
@@ -277,7 +282,7 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
             _speed.Command(raw);
             _incline.Command(level);
             Logger.LogInformation("Setting Sperax speed {Speed:F1} km/h, incline {Incline}", FromRawSpeed(raw), level);
-            if (await WriteAsync(RunControlFrame(RunControlRun, raw, level)))
+            if (await WriteAsync(RunControlFrame(DirectionControl, raw, level)))
                 return;
 
             lock (_heldGate)
@@ -329,6 +334,9 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
             (_heldSpeed, _heldIncline) = (null, null);
         }
     }
+
+    // A run command names the belt's direction, so one sent while it runs backwards keeps it running backwards.
+    private byte DirectionControl => State == SperaxState.Reverse ? RunControlReverse : RunControlRun;
 
     // The last speed, kept within the current limits for a run command that only changes incline.
     private byte CurrentSpeedRaw => Math.Clamp(_speed.Value, MinSpeedRaw, MaxSpeedRaw);
@@ -562,7 +570,7 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
             (TreadmillTelemetryProperty.Incline, _inclineRaw),
             (TreadmillTelemetryProperty.ElapsedTime, Math.Floor(_elapsedSeconds)),
             (TreadmillTelemetryProperty.TotalDistance, Math.Floor(_distanceMeters)),
-            (TreadmillTelemetryProperty.Calories, _calories.Value),
+            (TreadmillTelemetryProperty.Calories, _calories.Value / CaloriesPerKcal),
             (TreadmillTelemetryProperty.StepCount, _steps.Value));
     }
 

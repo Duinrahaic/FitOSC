@@ -22,7 +22,8 @@ Some Sperax pads speak standard FTMS instead. If this driver does not connect wi
 - START sends `F5-0A-00-15-01-02-00-BE-98-FA`; the pad counts down 3-2-1 and picks its starting speed.
 - PAUSE sends `F5-0A-00-15-02-00-00-C3-19-FA`. STOP sends `F5-0A-00-15-00-00-00-D3-01-FA`.
 - Speed and incline always go together: `F5-0A-00-15-01-<speed>-<incline>-<crc>-FA`, speed in 0.1 of the pad's unit,
-  incline in whole steps. On a pad set to km/h, 3.0 km/h at incline 0 is `F5-0A-00-15-01-1E-00-6A-D9-FA` and 3.0 km/h at
+  incline in whole steps. While the pad reports the belt running backwards, the byte after `15` is `03`, which keeps
+  that direction. On a pad set to km/h, 3.0 km/h at incline 0 is `F5-0A-00-15-01-1E-00-6A-D9-FA` and 3.0 km/h at
   incline 1 is `F5-0A-00-15-01-1E-01-9E-B7-FA`; on a pad set to mph the same bytes mean 3.0 mph. Because this command
   also starts the belt, a speed or incline set while the belt is not running is held and sent once the pad reports
   running (log: `Sperax speed and incline will apply once the belt runs`, then `Setting Sperax speed …`). After PAUSE or
@@ -36,7 +37,7 @@ Some Sperax pads speak standard FTMS instead. If this driver does not connect wi
 | Pace | derived from speed | min/km (or min/mile) |
 | Incline | live data, whole steps | % |
 | Steps | live data, counted from connect or workout start | `FitOSC.getAppState()` only |
-| Calories | live data, counted from connect or workout start | kcal |
+| Calories | live data, 0.1 kcal, counted from connect or workout start | kcal |
 | Distance | counted by FitOSC from speed while the belt moves | km (or miles) |
 | Elapsed time | counted by FitOSC while the belt moves | duration |
 | State | live data: running, paused, stopped | Debug tab |
