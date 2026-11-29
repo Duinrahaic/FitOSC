@@ -27,6 +27,10 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
     private const byte RunControlCommand = 0x15;
     private const byte LiveDataCommand = 0x19;
 
+    // Seen from a Mahrole pad: 0E with one value byte in place of live data while idle, and D0 echoing each run command.
+    private const byte StatusReply = 0x0E;
+    private const byte AckReply = 0xD0;
+
     // Shortest replies that hold every byte read from them: payload end + CRC + end byte.
     private const int DeviceInfoLength = 21 + 3;
     private const int LiveDataLength = 19 + 3;
@@ -54,12 +58,17 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
 
     private const int UnknownState = -1;
 
-    // Diagnostics for pads that connect but never answer: rejected frames logged in full, and one warning after 3 s.
+    // Diagnostics: rejected frames logged in full (the first few, then whenever the reason changes), and one warning
+    // after 3 s without a valid reply.
     private const int LoggedRejections = 8;
+    private const int MaxLoggedRejections = 40;
     private const int NoReplyWarningPolls = 10;
     private int _notificationsReceived;
     private int _rejectedFrames;
+    private int _loggedRejections;
+    private string? _lastRejection;
     private int _pollsWithoutReply;
+    private int _lastStatus = -1;
 
     private readonly List<byte> _receiveBuffer = [];
     private readonly CommandedValue _speed = new();
@@ -135,7 +144,10 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
         _pollTicks = 0;
         _notificationsReceived = 0;
         _rejectedFrames = 0;
+        _loggedRejections = 0;
+        _lastRejection = null;
         _pollsWithoutReply = 0;
+        _lastStatus = -1;
         _minSpeedMetricRaw = DefaultMinSpeedRaw;
         _maxSpeedMetricRaw = DefaultMaxSpeedRaw;
         _minSpeedImperialRaw = 0;
@@ -369,16 +381,36 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
             case LiveDataCommand when frame.Length >= LiveDataLength:
                 HandleLiveData(frame);
                 break;
+            case StatusReply when frame.Length == FrameOverhead + 2:
+                if (frame[4] != _lastStatus)
+                {
+                    _lastStatus = frame[4];
+                    Logger.LogInformation("Sperax pad status reply {Status:X2}", frame[4]);
+                }
+                break;
+            case AckReply:
+                Logger.LogInformation("Sperax pad acknowledged {Command}", Convert.ToHexString(frame, 4, frame.Length - 7));
+                break;
             default:
                 Reject($"unrecognised command {frame[3]:X2} or short reply ({frame.Length} bytes)", frame);
                 break;
         }
     }
 
-    /// <summary>Logs why a frame was dropped: the first few at Information so they reach a tester's log.</summary>
+    /// <summary>
+    /// Logs why a frame was dropped at Information, so it reaches a tester's log: the first few, then each time the
+    /// reason changes, up to a cap per session.
+    /// </summary>
     private void Reject(string reason, byte[] frame)
     {
-        var level = ++_rejectedFrames <= LoggedRejections ? LogLevel.Information : LogLevel.Debug;
+        _rejectedFrames++;
+        var newReason = reason != _lastRejection;
+        _lastRejection = reason;
+        var level = _loggedRejections < MaxLoggedRejections && (_rejectedFrames <= LoggedRejections || newReason)
+            ? LogLevel.Information
+            : LogLevel.Debug;
+        if (level == LogLevel.Information)
+            _loggedRejections++;
         Logger.Log(level, "Rejected Sperax frame ({Reason}): {Frame}", reason, Convert.ToHexString(frame));
     }
 
