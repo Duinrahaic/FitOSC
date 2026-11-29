@@ -10,14 +10,15 @@ Status: not yet tested on hardware.
 Basis: the SPX Fitness app, which controls Sperax walking pads and rebrands of them such as Mahrole. There is no public
 specification. Frames are `F5`, length, `00`, payload, CRC-16 (little-endian), `FA`, over service `0000fff0-…`
 (notify `fff1`, write `fff2`). Inner bytes from `F0` up are sent as `F0` plus their low nibble, so a frame may show
-`F0-0A` where the CRC holds `FA`.
+`F0-0A` where the CRC holds `FA`. The CRC is computed with the length before escaping; the length byte sent is the
+length after escaping, so the live-data poll carries `08`.
 
 Some Sperax pads speak standard FTMS instead. If this driver does not connect within 30 s, try **FTMS (Generic)**.
 
 - Asks for device information at connect and every 3 s until answered: `Wrote F5-07-00-01-26-D8-FA`. The log then shows
   `Sperax pad reported speed range <min>-<max> km/h, incline <min>-<max>, <unit>`. Until then speed is 1.0-6.0 km/h
   and incline control is off.
-- Polls live data every 300 ms: `Wrote F5-07-00-19-F0-0A-59-FA`.
+- Polls live data every 300 ms: `Wrote F5-08-00-19-F0-0A-59-FA`.
 - START sends `F5-0A-00-15-01-02-00-BE-98-FA`; the pad counts down 3-2-1 and picks its starting speed.
 - PAUSE sends `F5-0A-00-15-02-00-00-C3-19-FA`. STOP sends `F5-0A-00-15-00-00-00-D3-01-FA`.
 - Speed and incline always go together: `F5-0A-00-15-01-<speed>-<incline>-<crc>-FA`, speed in 0.1 of the pad's unit,
@@ -47,7 +48,7 @@ pad reports an incline range. Vibration modes are not controlled.
 
 Stand beside the belt for every first command. Use speeds up to 4 km/h and inclines up to 3.
 
-1. **Connect.** Connected within 30 s. The log shows `Wrote F5-07-00-19-F0-0A-59-FA` every 300 ms and a
+1. **Connect.** Connected within 30 s. The log shows `Wrote F5-08-00-19-F0-0A-59-FA` every 300 ms and a
    `Sperax pad reported speed range` line. Record the reported ranges and unit. If it does not connect, send the log
    from `%APPDATA%\FitOSC\logs`: it holds the first frames sent and received (`Sent #n`, `Received #n`), why replies
    were rejected (`Rejected Sperax frame`) and, after 3 s without a valid reply, `No valid Sperax reply`. Then try

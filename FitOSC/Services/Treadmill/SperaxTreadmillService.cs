@@ -27,7 +27,8 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
     private const byte RunControlCommand = 0x15;
     private const byte LiveDataCommand = 0x19;
 
-    // Seen from a Mahrole pad: 0E with one value byte in place of live data while idle, and D0 echoing each run command.
+    // Seen from a Mahrole pad: 0E with one code byte in answer to a frame it did not accept, and D0 echoing each run
+    // command.
     private const byte StatusReply = 0x0E;
     private const byte AckReply = 0xD0;
 
@@ -385,7 +386,7 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
                 if (frame[4] != _lastStatus)
                 {
                     _lastStatus = frame[4];
-                    Logger.LogInformation("Sperax pad status reply {Status:X2}", frame[4]);
+                    Logger.LogWarning("Sperax pad did not accept a frame (code {Status:X2})", frame[4]);
                 }
                 break;
             case AckReply:
@@ -422,7 +423,7 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
     {
         var littleEndian = (ushort)(frame[^3] | (frame[^2] << 8));
         var bigEndian = (ushort)((frame[^3] << 8) | frame[^2]);
-        var expected = Crc(frame.AsSpan(0, frame.Length - 3));
+        var expected = ExpectedCrc(frame);
 
         (string Range, ushort Crc)[] ranges =
         [
@@ -627,7 +628,11 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
     private static byte[] RunControlFrame(byte control, byte speedRaw, byte incline) =>
         Frame(RunControlCommand, control, speedRaw, incline);
 
-    /// <summary>Builds <c>F5 length 00 payload CRC FA</c>, escaping every inner byte from F0 up.</summary>
+    /// <summary>
+    /// Builds <c>F5 length 00 payload CRC FA</c>, escaping every inner byte from F0 up. As the pad does in its own
+    /// frames, the CRC covers the unescaped length and the length byte sent is the escaped one; the two only differ
+    /// for a frame that needed escaping.
+    /// </summary>
     private static byte[] Frame(params byte[] payload)
     {
         byte[] body = [FrameStart, (byte)(payload.Length + FrameOverhead), 0x00, .. payload];
@@ -639,6 +644,7 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
         AddEscaped(frame, (byte)crc);
         AddEscaped(frame, (byte)(crc >> 8));
         frame.Add(FrameEnd);
+        frame[1] = (byte)frame.Count;
         return frame.ToArray();
     }
 
@@ -671,8 +677,19 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
 
     private static bool HasValidCrc(byte[] frame)
     {
-        var crc = Crc(frame.AsSpan(0, frame.Length - 3));
+        var crc = ExpectedCrc(frame);
         return frame[^3] == (byte)crc && frame[^2] == (byte)(crc >> 8);
+    }
+
+    /// <summary>
+    /// The CRC of an unescaped frame. The pad computes it with the length byte set to the unescaped length, then sends
+    /// the escaped length in that byte, so the received length byte is replaced before checking.
+    /// </summary>
+    private static ushort ExpectedCrc(byte[] frame)
+    {
+        var body = frame[..^3];
+        body[1] = (byte)frame.Length;
+        return Crc(body);
     }
 
     private static ushort Crc(ReadOnlySpan<byte> bytes)
