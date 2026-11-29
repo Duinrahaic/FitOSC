@@ -138,8 +138,11 @@
         <_ContentIncludedByDefault Remove="wwwroot\js\popper.min.js" />
     </ItemGroup>
     <ItemGroup>
+        <!-- Native libraries load from disk, so they stay beside the exe rather than in the single-file bundle. -->
         <ContentWithTargetPath Include="OpenVR\openvr_api.dll">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+            <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+            <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
             <TargetPath>openvr_api.dll</TargetPath>
         </ContentWithTargetPath>
     </ItemGroup>
@@ -182,7 +185,7 @@
             <_SteamVRDriverFile Include="$(SteamVRDriverDir)fitosc\**\*"
                                 Exclude="$(SteamVRDriverDir)fitosc\**\*.lib;$(SteamVRDriverDir)fitosc\**\*.exp;$(SteamVRDriverDir)fitosc\**\*.pdb" />
             <ContentWithTargetPath Include="@(_SteamVRDriverFile)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"
-                                   TargetPath="SteamVR\driver\fitosc\%(_SteamVRDriverFile.RecursiveDir)%(_SteamVRDriverFile.Filename)%(_SteamVRDriverFile.Extension)" />
+                                   ExcludeFromSingleFile="true" TargetPath="SteamVR\driver\fitosc\%(_SteamVRDriverFile.RecursiveDir)%(_SteamVRDriverFile.Filename)%(_SteamVRDriverFile.Extension)" />
         </ItemGroup>
     </Target>
     <ItemGroup>
