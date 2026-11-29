@@ -38,6 +38,10 @@ public abstract class SerialTreadmillService(ILogger logger, AppStateService app
     private int _writes;
     private int _failedWrites;
 
+    // The opening exchange of each session is logged in full, so a tester's log shows what the treadmill was sent and
+    // answered; the file only receives Information and up.
+    private const int TracedFramesPerDirection = 12;
+
     /// <summary>Channels to try in order; the first one the device exposes is used.</summary>
     protected abstract IReadOnlyList<SerialChannel> Channels { get; }
 
@@ -165,7 +169,9 @@ public abstract class SerialTreadmillService(ILogger logger, AppStateService app
         if (channel == null)
             return false;
 
-        Interlocked.Increment(ref _writes);
+        var write = Interlocked.Increment(ref _writes);
+        if (write <= TracedFramesPerDirection)
+            Logger.LogInformation("Sent #{Index} {Frame}", write, Convert.ToHexString(frame));
         if (await Client.WriteAsync(channel.Write, frame, cancellationToken: _sessionToken))
             return true;
 
@@ -187,6 +193,8 @@ public abstract class SerialTreadmillService(ILogger logger, AppStateService app
         var count = Interlocked.Increment(ref _notifications);
         var gap = count == 1 ? 0 : SecondsSinceLastNotification();
         Interlocked.Exchange(ref _lastNotificationAt, Environment.TickCount64);
+        if (count <= TracedFramesPerDirection)
+            Logger.LogInformation("Received #{Index} {Data}", count, Convert.ToHexString(data));
         if (count == 1)
             Logger.LogInformation("First notification {Age:F1} s into the session", _sessionAge.Elapsed.TotalSeconds);
         else if (gap >= NotificationGapWarning.TotalSeconds)

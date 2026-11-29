@@ -48,8 +48,10 @@ pad reports an incline range. Vibration modes are not controlled.
 Stand beside the belt for every first command. Use speeds up to 4 km/h and inclines up to 3.
 
 1. **Connect.** Connected within 30 s. The log shows `Wrote F5-07-00-19-F0-0A-59-FA` every 300 ms and a
-   `Sperax pad reported speed range` line. Record the reported ranges and unit. If it does not connect, record that
-   and try FTMS (Generic).
+   `Sperax pad reported speed range` line. Record the reported ranges and unit. If it does not connect, send the log
+   from `%APPDATA%\FitOSC\logs`: it holds the pad's GATT table (`Sperax pad GATT table`), the first frames sent and
+   received (`Sent #n`, `Received #n`), why replies were rejected (`Rejected Sperax frame`) and, after 3 s without a
+   valid reply, `No valid Sperax reply`. Then try FTMS (Generic).
 2. **Start.** START: the console counts down and the belt starts (`Wrote F5-0A-00-15-01-02-00-BE-98-FA`). Record the
    starting speed. FitOSC shows Running.
 3. **Readings.** Run 2.0 and 4.0 km/h for 30 s each. FitOSC speed matches the console within 0.1 km/h; steps and

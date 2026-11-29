@@ -54,6 +54,13 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
 
     private const int UnknownState = -1;
 
+    // Diagnostics for pads that connect but never answer: rejected frames logged in full, and one warning after 3 s.
+    private const int LoggedRejections = 8;
+    private const int NoReplyWarningPolls = 10;
+    private int _notificationsReceived;
+    private int _rejectedFrames;
+    private int _pollsWithoutReply;
+
     private readonly List<byte> _receiveBuffer = [];
     private readonly CommandedValue _speed = new();
     private readonly CommandedValue _incline = new();
@@ -112,6 +119,8 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
     protected override async Task OnConnectedAsync()
     {
         PublishConfiguration();
+        // Shows what the pad exposes and allows on each characteristic, for pads that answer nothing.
+        Logger.LogInformation("Sperax pad GATT table:{Table}", await Client.GetDeviceInfoAsync());
         await WriteAsync(Frame(DeviceInfoCommand));
     }
 
@@ -126,6 +135,9 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
         ClearHeld();
         _halted = false;
         _pollTicks = 0;
+        _notificationsReceived = 0;
+        _rejectedFrames = 0;
+        _pollsWithoutReply = 0;
         _minSpeedMetricRaw = DefaultMinSpeedRaw;
         _maxSpeedMetricRaw = DefaultMaxSpeedRaw;
         _minSpeedImperialRaw = 0;
@@ -146,6 +158,13 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
 
     protected override Task PollAsync()
     {
+        if (!_ready && ++_pollsWithoutReply == NoReplyWarningPolls)
+        {
+            Logger.LogWarning(
+                "No valid Sperax reply after {Seconds:F1} s: {Notifications} notifications, {Rejected} frames rejected",
+                NoReplyWarningPolls * PollInterval.TotalSeconds, _notificationsReceived, _rejectedFrames);
+        }
+
         if (!_deviceInfoKnown && _pollTicks++ % DeviceInfoEveryTicks == 0)
             return WriteAsync(Frame(DeviceInfoCommand));
         return WriteAsync(Frame(LiveDataCommand));
@@ -305,19 +324,21 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
 
     protected override void OnNotification(byte[] data)
     {
+        _notificationsReceived++;
+
         // A frame runs from its start byte to its end byte and may span several notifications.
         if (data.Length > 0 && data[0] == FrameStart)
             _receiveBuffer.Clear();
         else if (_receiveBuffer.Count == 0)
         {
-            Logger.LogDebug("Ignoring Sperax data outside a frame {Data}", Convert.ToHexString(data));
+            Reject("data outside a frame", data);
             return;
         }
 
         _receiveBuffer.AddRange(data);
         if (_receiveBuffer.Count > MaxFrameLength)
         {
-            Logger.LogDebug("Dropping oversized Sperax frame {Frame}", Convert.ToHexString(_receiveBuffer.ToArray()));
+            Reject("oversized frame", _receiveBuffer.ToArray());
             _receiveBuffer.Clear();
             return;
         }
@@ -327,12 +348,20 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
 
         var frame = Unescape(_receiveBuffer);
         _receiveBuffer.Clear();
-        if (frame.Length < FrameOverhead + 1 || !HasValidCrc(frame))
+        if (frame.Length < FrameOverhead + 1)
         {
-            Logger.LogDebug("Ignoring malformed Sperax frame {Frame}", Convert.ToHexString(frame));
+            Reject("frame too short", frame);
             return;
         }
 
+        if (!HasValidCrc(frame))
+        {
+            Reject(DescribeCrcMismatch(frame), frame);
+            return;
+        }
+
+        if (!_ready)
+            Logger.LogInformation("First valid Sperax reply: command {Command:X2}, {Length} bytes", frame[3], frame.Length);
         _ready = true;
         switch (frame[3])
         {
@@ -343,9 +372,40 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
                 HandleLiveData(frame);
                 break;
             default:
-                Logger.LogDebug("Ignoring unrecognised Sperax frame {Frame}", Convert.ToHexString(frame));
+                Reject($"unrecognised command {frame[3]:X2} or short reply ({frame.Length} bytes)", frame);
                 break;
         }
+    }
+
+    /// <summary>Logs why a frame was dropped: the first few at Information so they reach a tester's log.</summary>
+    private void Reject(string reason, byte[] frame)
+    {
+        var level = ++_rejectedFrames <= LoggedRejections ? LogLevel.Information : LogLevel.Debug;
+        Logger.Log(level, "Rejected Sperax frame ({Reason}): {Frame}", reason, Convert.ToHexString(frame));
+    }
+
+    /// <summary>
+    /// Names the expected and received CRC, and which other common CRC placement would have matched, so a log shows
+    /// whether the checksum or its byte order differs from this driver's.
+    /// </summary>
+    private static string DescribeCrcMismatch(byte[] frame)
+    {
+        var littleEndian = (ushort)(frame[^3] | (frame[^2] << 8));
+        var bigEndian = (ushort)((frame[^3] << 8) | frame[^2]);
+        var expected = Crc(frame.AsSpan(0, frame.Length - 3));
+
+        (string Range, ushort Crc)[] ranges =
+        [
+            ("from start byte", expected),
+            ("without start byte", Crc(frame.AsSpan(1, frame.Length - 4))),
+            ("payload only", Crc(frame.AsSpan(3, frame.Length - 6)))
+        ];
+        var match = ranges
+            .SelectMany(r => new[] { (r.Range, Order: "little-endian", Ok: r.Crc == littleEndian), (r.Range, Order: "big-endian", Ok: r.Crc == bigEndian) })
+            .FirstOrDefault(m => m.Ok);
+
+        return $"CRC mismatch: received {littleEndian:X4}, expected {expected:X4}" +
+               (match.Ok ? $"; matches CRC {match.Range}, {match.Order}" : "; no common variant matches");
     }
 
     private void HandleDeviceInfo(byte[] frame)
