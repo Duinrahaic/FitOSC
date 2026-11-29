@@ -30,6 +30,8 @@ Some Sperax pads speak standard FTMS instead. If this driver does not connect wi
   STOP, speed and incline requests are held until the belt is started again, so none of them restarts it.
 - While the handrail is folded down the speed limit drops to 4.9 km/h (3.0 mph), as on the console.
 - State changes are logged as `Sperax pad state <state>`. A removed safety key logs `Sperax pad safety key is out`.
+- Live data is logged in full as `Sperax live data <frame>` when its safety key, state, handrail, unit, speed or
+  incline byte changes, and every 5 s while its counters run.
 
 | Value | Source | Shown as |
 |---|---|---|
