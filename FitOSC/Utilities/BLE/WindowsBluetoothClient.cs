@@ -26,6 +26,16 @@ namespace FitOSC.Utilities.BLE
         // Bounds connecting by a known address, so a treadmill that is off still leaves time for the scan.
         private static readonly TimeSpan KnownAddressTimeout = TimeSpan.FromSeconds(10);
 
+        /// <summary>
+        /// A watcher that hears every treadmill Windows itself lists: active scanning for names in scan responses, and
+        /// Bluetooth 5 extended advertisements, which some walking pads use and a default watcher never receives.
+        /// </summary>
+        public static BluetoothLEAdvertisementWatcher CreateAdvertisementWatcher() => new()
+        {
+            ScanningMode = BluetoothLEScanningMode.Active,
+            AllowExtendedAdvertisements = true
+        };
+
         // Commands and polling write from other threads while connect and teardown change these.
         private readonly ConcurrentDictionary<Guid, GattCharacteristic> _characteristics = new();
         private readonly ConcurrentDictionary<Guid, TypedEventHandler<GattCharacteristic, GattValueChangedEventArgs>> _subscriptions = new();
@@ -58,16 +68,16 @@ namespace FitOSC.Utilities.BLE
             CancellationToken cancellationToken = default)
         {
             var discoveredDevices = new HashSet<string>();
+            // Devices heard without a name, by address, with the services they advertise; reported in the scan summary
+            // so a treadmill heard without a name can be told apart from one not heard at all.
+            var unnamedDevices = new ConcurrentDictionary<ulong, string>();
             var tcs = new TaskCompletionSource<bool>();
 
             BluetoothLEAdvertisementWatcher? scanWatcher = null;
 
             try
             {
-                scanWatcher = new BluetoothLEAdvertisementWatcher
-                {
-                    ScanningMode = BluetoothLEScanningMode.Active
-                };
+                scanWatcher = CreateAdvertisementWatcher();
 
                 scanWatcher.Received += (sender, args) =>
                 {
@@ -93,7 +103,13 @@ namespace FitOSC.Utilities.BLE
                         if (!string.IsNullOrEmpty(name) && !discoveredDevices.Contains(name))
                         {
                             discoveredDevices.Add(name);
-                            logger.LogDebug("Discovered device: {Name} ({Address})", name, args.BluetoothAddress);
+                            logger.LogDebug("Discovered device: {Name} ({Address}, {Type})", name, args.BluetoothAddress,
+                                args.AdvertisementType);
+                        }
+                        else if (string.IsNullOrEmpty(name) && args.Advertisement.ServiceUuids.Count > 0)
+                        {
+                            unnamedDevices[args.BluetoothAddress] =
+                                $"{args.BluetoothAddress:X12} {args.AdvertisementType} [{string.Join(", ", args.Advertisement.ServiceUuids)}]";
                         }
                     }
                     catch (Exception ex)
@@ -112,7 +128,9 @@ namespace FitOSC.Utilities.BLE
 
                 // Stop the watcher
                 scanWatcher.Stop();
-                logger.LogInformation("BLE scan completed. Found {Count} devices.", discoveredDevices.Count);
+                logger.LogInformation("BLE scan completed. Found {Count} devices: {Names}. Unnamed with services: {Unnamed}",
+                    discoveredDevices.Count, string.Join(", ", discoveredDevices.OrderBy(d => d)),
+                    unnamedDevices.IsEmpty ? "none" : string.Join("; ", unnamedDevices.Values.OrderBy(d => d)));
 
                 return discoveredDevices.OrderBy(d => d).ToList();
             }
@@ -270,10 +288,7 @@ namespace FitOSC.Utilities.BLE
         {
             var tcs = new TaskCompletionSource<ulong>(TaskCreationOptions.RunContinuationsAsynchronously);
 
-            _watcher = new BluetoothLEAdvertisementWatcher
-            {
-                ScanningMode = BluetoothLEScanningMode.Active
-            };
+            _watcher = CreateAdvertisementWatcher();
 
             _watcher.Received += (sender, args) =>
             {
