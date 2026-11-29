@@ -68,7 +68,9 @@ namespace FitOSC.Utilities.BLE
             CancellationToken cancellationToken = default)
         {
             var discoveredDevices = new HashSet<string>();
-            var unnamedAddresses = new HashSet<ulong>();
+            // Devices heard without a name, by address, with the services they advertise; reported in the scan summary
+            // so a treadmill heard without a name can be told apart from one not heard at all.
+            var unnamedDevices = new ConcurrentDictionary<ulong, string>();
             var tcs = new TaskCompletionSource<bool>();
 
             BluetoothLEAdvertisementWatcher? scanWatcher = null;
@@ -104,13 +106,10 @@ namespace FitOSC.Utilities.BLE
                             logger.LogDebug("Discovered device: {Name} ({Address}, {Type})", name, args.BluetoothAddress,
                                 args.AdvertisementType);
                         }
-                        // Not listed without a name; logged once so a treadmill heard without one can be told apart
-                        // from one not heard at all.
-                        else if (string.IsNullOrEmpty(name) && unnamedAddresses.Add(args.BluetoothAddress))
+                        else if (string.IsNullOrEmpty(name) && args.Advertisement.ServiceUuids.Count > 0)
                         {
-                            logger.LogDebug("Heard unnamed device {Address} ({Type}), services [{Services}]",
-                                args.BluetoothAddress, args.AdvertisementType,
-                                string.Join(", ", args.Advertisement.ServiceUuids));
+                            unnamedDevices[args.BluetoothAddress] =
+                                $"{args.BluetoothAddress:X12} {args.AdvertisementType} [{string.Join(", ", args.Advertisement.ServiceUuids)}]";
                         }
                     }
                     catch (Exception ex)
@@ -129,7 +128,9 @@ namespace FitOSC.Utilities.BLE
 
                 // Stop the watcher
                 scanWatcher.Stop();
-                logger.LogInformation("BLE scan completed. Found {Count} devices.", discoveredDevices.Count);
+                logger.LogInformation("BLE scan completed. Found {Count} devices: {Names}. Unnamed with services: {Unnamed}",
+                    discoveredDevices.Count, string.Join(", ", discoveredDevices.OrderBy(d => d)),
+                    unnamedDevices.IsEmpty ? "none" : string.Join("; ", unnamedDevices.Values.OrderBy(d => d)));
 
                 return discoveredDevices.OrderBy(d => d).ToList();
             }
