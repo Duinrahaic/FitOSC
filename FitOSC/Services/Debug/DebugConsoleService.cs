@@ -28,10 +28,7 @@ public class DebugConsoleService(
         var deviceInfo = new System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<string>>();
 
         // Use Windows BLE API directly to capture service UUIDs
-        var watcher = new Windows.Devices.Bluetooth.Advertisement.BluetoothLEAdvertisementWatcher
-        {
-            ScanningMode = Windows.Devices.Bluetooth.Advertisement.BluetoothLEScanningMode.Active
-        };
+        var watcher = Utilities.BLE.WindowsBluetoothClient.CreateAdvertisementWatcher();
 
         watcher.Received += (sender, args) =>
         {
