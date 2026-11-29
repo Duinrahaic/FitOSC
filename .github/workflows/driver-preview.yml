@@ -54,6 +54,7 @@ jobs:
             'driver/bowflex'         = 'Bowflex'
             'driver/wahoo-kickr-run' = 'Wahoo-KICKR-RUN'
             'driver/es-linker'       = 'ES-Linker'
+            'driver/sperax'          = 'Sperax'
           }
           $driver = $drivers[$env:BRANCH]
           if (-not $driver) {
