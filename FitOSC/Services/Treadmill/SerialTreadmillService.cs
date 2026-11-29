@@ -210,7 +210,9 @@ public abstract class SerialTreadmillService(ILogger logger, AppStateService app
         _protocolGate.Wait();
         try
         {
-            OnNotification(data);
+            // One that waited out a disconnect belongs to a session whose state is already cleared.
+            if (_channel != null)
+                OnNotification(data);
         }
         finally
         {
