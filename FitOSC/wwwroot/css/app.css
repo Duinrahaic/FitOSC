@@ -1127,15 +1127,20 @@ html .app main {
   flex: none;
   width: 34px;
   height: 34px;
-  overflow: hidden;
-  border-radius: 50%;
-  background: rgba(33, 150, 243, 0.14);
-  color: var(--ob-accent);
-  font-size: 14px;
 }
 .ob-icon img {
   width: 28px;
   height: 28px;
+}
+.ob-icon i {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: rgba(33, 150, 243, 0.14);
+  color: var(--ob-accent);
+  font-size: 14px;
 }
 
 .ob-steps {
