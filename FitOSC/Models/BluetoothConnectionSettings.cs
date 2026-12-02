@@ -24,6 +24,9 @@ public sealed record BluetoothConnectionSettings
         if (Port is < 1 or > 65535)
             throw new ArgumentException("The ESPHome API port must be between 1 and 65535.");
 
+        if (string.IsNullOrWhiteSpace(EncryptionKey))
+            return;
+
         byte[] key;
         try { key = Convert.FromBase64String(EncryptionKey.Trim()); }
         catch (FormatException) { throw new ArgumentException("Enter the ESPHome API encryption key from your firmware configuration."); }

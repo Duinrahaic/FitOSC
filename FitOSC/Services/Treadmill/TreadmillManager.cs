@@ -619,7 +619,7 @@ public class TreadmillManager(ILoggerFactory loggerFactory, AppStateService appS
     }
 
     /// <summary>
-    /// Checks that an ESPHome relay accepts an encrypted API session, without touching the treadmill, its Bluetooth
+    /// Checks that an ESPHome relay accepts an API session, without touching the treadmill, its Bluetooth
     /// client, or the saved configuration. A live relay session for the same settings answers directly; otherwise a
     /// temporary probe session is opened. Returns <see cref="RelayCheckResult.Busy"/> at once while a connect, scan or
     /// disconnect is running, for the caller to check again later. Throws with a user-facing reason when the relay is
