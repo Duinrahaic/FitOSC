@@ -52,7 +52,7 @@ public sealed class ESPHomeBluetoothClient : BaseBluetoothClient
 
     public override string? DeviceName => IsConnected ? _deviceName : null;
 
-    /// <summary>Whether the encrypted API session to the relay is open, with or without a treadmill.</summary>
+    /// <summary>Whether the API session to the relay is open, with or without a treadmill.</summary>
     public bool IsRelayConnected => _session?.IsConnected == true;
 
     private async Task<ESPHomeApiConnection> GetSessionAsync(CancellationToken cancellationToken)
