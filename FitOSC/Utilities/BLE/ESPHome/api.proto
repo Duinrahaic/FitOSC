@@ -39,6 +39,8 @@ enum ApiMessageType {
   LIST_ENTITIES_DONE_RESPONSE = 19;
   SUBSCRIBE_STATES_REQUEST = 20;
   SENSOR_STATE_RESPONSE = 25;
+  SUBSCRIBE_BLUETOOTH_CONNECTIONS_FREE_REQUEST = 80;
+  BLUETOOTH_CONNECTIONS_FREE_RESPONSE = 81;
 }
 
 message HelloRequest {
@@ -308,6 +310,15 @@ message BluetoothGATTNotifyDataResponse {
   bytes data = 3;
 }
 
+message SubscribeBluetoothConnectionsFreeRequest {
+}
+
+message BluetoothConnectionsFreeResponse {
+  uint32 free = 1;
+  uint32 limit = 2;
+  repeated uint64 allocated = 3;
+}
+
 message BluetoothGATTErrorResponse {
 
   uint64 address = 1;
@@ -331,6 +342,7 @@ message DeviceInfoResponse {
   string name = 2;
   string mac_address = 3;
   string esphome_version = 4;
+  string compilation_time = 5;
   string model = 6;
 }
 

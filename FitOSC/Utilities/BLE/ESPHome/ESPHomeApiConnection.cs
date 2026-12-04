@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Sockets;
 using FitOSC.Models;
 using FitOSC.Utilities.BLE.ESPHome.Protocol;
@@ -123,23 +124,25 @@ internal sealed class ESPHomeApiConnection : IAsyncDisposable
         }
         void HandleClose(Exception error) => completion.TrySetException(error);
 
+        var wait = timeout ?? TimeSpan.FromSeconds(10);
         PacketReceived += HandlePacket;
         ConnectionClosed += HandleClose;
         try
         {
             await SendAsync(requestType, request, cancellationToken);
-            return await completion.Task.WaitAsync(timeout ?? TimeSpan.FromSeconds(10), cancellationToken);
+            return await completion.Task.WaitAsync(wait, cancellationToken);
         }
         catch (TimeoutException)
         {
-            Abort(new IOException("The ESPHome proxy did not respond in time. Reconnect before sending more commands."));
+            Abort(new IOException(string.Create(CultureInfo.InvariantCulture,
+                $"The relay did not answer {Describe(requestType)} within {wait.TotalSeconds:0} s")));
             throw;
         }
         catch (OperationCanceledException)
         {
             // The protocol has no request IDs. Discard this session so a late
             // response cannot be mistaken for the next operation's response.
-            Abort(new IOException("The ESPHome operation was cancelled."));
+            Abort(new IOException($"FitOSC cancelled {Describe(requestType)}"));
             throw;
         }
         finally
@@ -148,6 +151,20 @@ internal sealed class ESPHomeApiConnection : IAsyncDisposable
             ConnectionClosed -= HandleClose;
         }
     }
+
+    /// <summary>What a request asks of the relay, for naming the one that stalled when a session closes.</summary>
+    private static string Describe(ApiMessageType requestType) => requestType switch
+    {
+        ApiMessageType.BluetoothGattWriteRequest => "a Bluetooth write to the treadmill",
+        ApiMessageType.BluetoothGattReadRequest => "a Bluetooth read from the treadmill",
+        ApiMessageType.BluetoothGattNotifyRequest => "a request to follow the treadmill's notifications",
+        ApiMessageType.BluetoothGattGetServicesRequest => "the treadmill's service discovery",
+        ApiMessageType.BluetoothDeviceRequest => "a request to connect or disconnect the treadmill",
+        ApiMessageType.PingRequest => "a keep-alive ping",
+        ApiMessageType.HelloRequest or ApiMessageType.DeviceInfoRequest or ApiMessageType.DeviceCapabilitiesRequest =>
+            "the connection handshake",
+        _ => $"a {requestType} message"
+    };
 
     public async Task SendAsync(ApiMessageType type, IMessage message, CancellationToken cancellationToken = default)
     {

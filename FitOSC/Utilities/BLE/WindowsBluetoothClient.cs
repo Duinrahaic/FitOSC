@@ -2,6 +2,7 @@
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
@@ -494,7 +495,8 @@ namespace FitOSC.Utilities.BLE
                 return;
 
             // Windows reports no Bluetooth disconnect reason; the session's last status and error are the closest.
-            var reason = $"PC Bluetooth link to {sender.Name} dropped after {_linkAge.Elapsed.TotalSeconds:F1} s " +
+            var reason = string.Create(CultureInfo.InvariantCulture,
+                             $"PC Bluetooth link to {sender.Name} dropped after {_linkAge.Elapsed.TotalSeconds:F1} s ") +
                          $"(GATT session {_gattStatus?.ToString() ?? "unknown"}, error {_gattError?.ToString() ?? "none"}; {LinkSummary})";
             logger.LogWarning("Device disconnected: {Reason}", reason);
             RaiseConnectionLost(reason);
