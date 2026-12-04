@@ -15,6 +15,15 @@
           }
         },
         {
+          "path": "/user/hand/right/input/trackpad",
+          "mode": "dpad",
+          "parameters": {
+            "sub_mode": "click",
+            "deadzone_pct": "35"
+          },
+          "inputs": {}
+        },
+        {
           "path": "/user/hand/left/input/trackpad",
           "mode": "trackpad",
           "inputs": {
@@ -24,22 +33,78 @@
           }
         },
         {
-          "path": "/user/hand/right/input/trackpad",
+          "path": "/user/hand/left/input/trackpad",
+          "mode": "dpad",
+          "parameters": {
+            "sub_mode": "click",
+            "deadzone_pct": "35"
+          },
+          "inputs": {}
+        },
+        {
+          "path": "/user/hand/right/input/grip",
           "mode": "button",
           "inputs": {
             "click": {
-              "output": "/actions/fitosc/in/ToggleWalking"
+              "output": "/actions/fitosc/in/SpeedStepHold"
             }
           }
         },
         {
-          "path": "/user/hand/left/input/trackpad",
+          "path": "/user/hand/left/input/grip",
           "mode": "button",
-          "inputs": {
-            "click": {
-              "output": "/actions/fitosc/in/RecenterYaw"
-            }
-          }
+          "inputs": {}
+        }
+      ],
+      "chords": [
+        {
+          "output": "/actions/fitosc/in/ToggleWalking",
+          "inputs": [
+            ["/user/hand/right/input/grip", "click"],
+            ["/user/hand/right/input/trackpad", "center"]
+          ]
+        },
+        {
+          "output": "/actions/fitosc/in/RecenterYaw",
+          "inputs": [
+            ["/user/hand/left/input/grip", "click"],
+            ["/user/hand/right/input/grip", "click"]
+          ]
+        },
+        {
+          "output": "/actions/fitosc/in/TreadmillInclineUp",
+          "inputs": [
+            ["/user/hand/right/input/grip", "click"],
+            ["/user/hand/right/input/trackpad", "north"]
+          ]
+        },
+        {
+          "output": "/actions/fitosc/in/TreadmillInclineDown",
+          "inputs": [
+            ["/user/hand/right/input/grip", "click"],
+            ["/user/hand/right/input/trackpad", "south"]
+          ]
+        },
+        {
+          "output": "/actions/fitosc/in/TreadmillEnable",
+          "inputs": [
+            ["/user/hand/left/input/grip", "click"],
+            ["/user/hand/left/input/trackpad", "center"]
+          ]
+        },
+        {
+          "output": "/actions/fitosc/in/TreadmillSpeedUp",
+          "inputs": [
+            ["/user/hand/left/input/grip", "click"],
+            ["/user/hand/left/input/trackpad", "north"]
+          ]
+        },
+        {
+          "output": "/actions/fitosc/in/TreadmillSlowDown",
+          "inputs": [
+            ["/user/hand/left/input/grip", "click"],
+            ["/user/hand/left/input/trackpad", "south"]
+          ]
         }
       ]
     }
