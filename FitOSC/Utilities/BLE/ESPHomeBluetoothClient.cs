@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using System.Threading.Channels;
@@ -36,6 +37,15 @@ public sealed class ESPHomeBluetoothClient : BaseBluetoothClient
 
     private sealed record Notification(long Generation, uint Handle, Action<byte[]> Callback, byte[] Data);
 
+    // The relay's Bluetooth connection slots, as it last reported them. A report follows the subscription at once and
+    // every change after it.
+    private volatile ConnectionSlots? _slots;
+    private TaskCompletionSource _slotsReported = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private static readonly TimeSpan SlotReportTimeout = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan StaleLinkReleaseTimeout = TimeSpan.FromSeconds(10);
+
+    private sealed record ConnectionSlots(uint Free, uint Limit, IReadOnlyCollection<ulong> Allocated);
+
     private sealed record DiscoveredDevice(ulong Address, uint AddressType, string Name, int Rssi)
     {
         public string DisplayName => $"{Name} [{FormatAddress(Address)}]";
@@ -68,6 +78,7 @@ public sealed class ESPHomeBluetoothClient : BaseBluetoothClient
             await CloseSessionAsync();
 
         _devices.Clear();
+        _slots = null;
         var session = new ESPHomeApiConnection();
         _session = session;
         session.PacketReceived += HandlePacket;
@@ -79,6 +90,8 @@ public sealed class ESPHomeBluetoothClient : BaseBluetoothClient
             // Keep that subscription for the whole API session, not just scans.
             await session.SendAsync(ApiMessageType.SubscribeBluetoothLeAdvertisementsRequest,
                 new SubscribeBluetoothLEAdvertisementsRequest { Flags = 1 }, cancellationToken);
+            await session.SendAsync(ApiMessageType.SubscribeBluetoothConnectionsFreeRequest,
+                new SubscribeBluetoothConnectionsFreeRequest(), cancellationToken);
             _logger.LogInformation("Connected directly to ESPHome proxy {Host}:{Port}", _settings.Host, _settings.Port);
             _ = FollowWifiSignalAsync(session);
             return session;
@@ -172,6 +185,7 @@ public sealed class ESPHomeBluetoothClient : BaseBluetoothClient
         {
             await DisconnectDeviceAsync();
             var session = await GetSessionAsync(cancellationToken);
+            await ReleaseStaleLinkAsync(session, selectedAddress, cancellationToken);
             _devices.TryGetValue(selectedAddress, out var device);
             if (device == null)
             {
@@ -179,7 +193,7 @@ public sealed class ESPHomeBluetoothClient : BaseBluetoothClient
                 _devices.TryGetValue(selectedAddress, out device);
             }
             if (device == null)
-                throw new InvalidOperationException("The selected treadmill was not found near the proxy. Scan again with the treadmill powered on.");
+                throw new InvalidOperationException("The selected treadmill was not found near the proxy. Check that it is on and not connected to another app; if this keeps happening, power-cycle the relay.");
 
             // A previous PC/API session can leave this BLE link alive on the
             // proxy. Reset it before discovering a fresh service database.
@@ -246,6 +260,54 @@ public sealed class ESPHomeBluetoothClient : BaseBluetoothClient
             throw;
         }
         finally { _operations.Release(); }
+    }
+
+    /// <summary>
+    /// Releases a link the relay still holds to <paramref name="address"/> from an earlier session. A treadmill stops
+    /// advertising while it thinks it is connected, so a link the relay never finished tearing down hides it from scans.
+    /// Throws when the relay does not release it.
+    /// </summary>
+    private async Task ReleaseStaleLinkAsync(ESPHomeApiConnection session, ulong address, CancellationToken cancellationToken)
+    {
+        var slots = await WaitForSlotsAsync(_ => true, SlotReportTimeout, cancellationToken);
+        if (slots == null || !slots.Allocated.Contains(address))
+            return;
+
+        _logger.LogWarning("Relay {Host} still holds a Bluetooth connection to {Address} ({Free} of {Limit} slots free); releasing it",
+            _settings.Host, FormatAddress(address), slots.Free, slots.Limit);
+        await session.SendAsync(ApiMessageType.BluetoothDeviceRequest,
+            new BluetoothDeviceRequest { Address = address, RequestType = BluetoothDeviceRequestType.Disconnect },
+            cancellationToken);
+        slots = await WaitForSlotsAsync(current => !current.Allocated.Contains(address), StaleLinkReleaseTimeout,
+            cancellationToken);
+        if (!session.IsConnected)
+            throw new ESPHomeConnectionException(
+                $"Relay {_settings.Host} closed its session while releasing its earlier Bluetooth connection to {FormatAddress(address)}. Power-cycle the relay if this repeats.");
+        if (slots!.Allocated.Contains(address))
+            throw new ESPHomeConnectionException(
+                $"Relay {_settings.Host} is still holding a stalled Bluetooth connection to {FormatAddress(address)}. Power-cycle the relay if this repeats.");
+        _logger.LogInformation("Relay {Host} released its connection to {Address}", _settings.Host, FormatAddress(address));
+    }
+
+    /// <summary>
+    /// Waits up to <paramref name="timeout"/> for the relay's slot report to satisfy <paramref name="done"/>, and returns
+    /// the latest report, if any.
+    /// </summary>
+    private async Task<ConnectionSlots?> WaitForSlotsAsync(Func<ConnectionSlots, bool> done, TimeSpan timeout,
+        CancellationToken cancellationToken)
+    {
+        var waited = Stopwatch.StartNew();
+        while (true)
+        {
+            // Take the signal before the report, so a report landing in between still wakes this wait.
+            var reported = Volatile.Read(ref _slotsReported);
+            var slots = _slots;
+            var remaining = timeout - waited.Elapsed;
+            if ((slots != null && done(slots)) || remaining <= TimeSpan.Zero)
+                return slots;
+            try { await reported.Task.WaitAsync(remaining, cancellationToken); }
+            catch (TimeoutException) { return _slots; }
+        }
     }
 
     public override async Task<bool> SubscribeAsync(Guid characteristicUuid, Action<byte[]>? callback,
@@ -467,6 +529,14 @@ public sealed class ESPHomeBluetoothClient : BaseBluetoothClient
                         NotificationBacklog);
                     _session?.Abort(new IOException("The treadmill driver stopped keeping up with notifications."));
                 }
+                break;
+            case ApiMessageType.BluetoothConnectionsFreeResponse:
+                var free = BluetoothConnectionsFreeResponse.Parser.ParseFrom(packet.Payload);
+                _slots = new ConnectionSlots(free.Free, free.Limit, free.Allocated.Where(address => address != 0).ToArray());
+                Interlocked.Exchange(ref _slotsReported, new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously))
+                    .TrySetResult();
+                _logger.LogDebug("Relay {Host} has {Free} of {Limit} Bluetooth connection slots free", _settings.Host,
+                    free.Free, free.Limit);
                 break;
             case ApiMessageType.BluetoothDeviceConnectionResponse:
                 var state = BluetoothDeviceConnectionResponse.Parser.ParseFrom(packet.Payload);

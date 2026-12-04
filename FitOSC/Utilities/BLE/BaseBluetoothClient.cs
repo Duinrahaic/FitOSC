@@ -1,4 +1,6 @@
-﻿namespace FitOSC.Utilities.BLE
+﻿using System.Globalization;
+
+namespace FitOSC.Utilities.BLE
 {
     /// <summary>
     /// Abstract base class for Bluetooth client implementations.
@@ -83,7 +85,8 @@
                 var signal = _rssi is { } rssi ? $"last signal {rssi} dBm" : "no signal reading";
                 var activity = Interlocked.Read(ref _lastActivity);
                 var data = activity == 0 ? "no data received"
-                    : $"last data {(Environment.TickCount64 - activity) / 1000.0:F1} s ago";
+                    : string.Create(CultureInfo.InvariantCulture,
+                        $"last data {(Environment.TickCount64 - activity) / 1000.0:F1} s ago");
                 return $"{signal}, {data}";
             }
         }

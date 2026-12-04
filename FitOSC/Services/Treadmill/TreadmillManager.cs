@@ -42,6 +42,9 @@ public class TreadmillManager(ILoggerFactory loggerFactory, AppStateService appS
     private static readonly TimeSpan FirstReconnectDelay = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan MaxReconnectDelay = TimeSpan.FromSeconds(5);
 
+    // A relay that cannot open a session or is stuck on an old link gets longer to recover between attempts.
+    private static readonly TimeSpan MaxRelayReconnectDelay = TimeSpan.FromSeconds(30);
+
     private readonly ILogger _logger = loggerFactory.CreateLogger<TreadmillManager>();
 
     /// <summary>Serializes connect, reconnect and disconnect so only one session exists at a time.</summary>
@@ -67,6 +70,9 @@ public class TreadmillManager(ILoggerFactory loggerFactory, AppStateService appS
     private BluetoothConnectionSettings? _sessionConnection;
 
     private int _reconnecting;
+
+    // Why the relay itself failed the last attempt, or null when it did not. Written under the session lock.
+    private string? _relayFailure;
 
     // When the current connection came up, for logging how long it lasted before a drop.
     private long _connectedSince;
@@ -247,7 +253,8 @@ public class TreadmillManager(ILoggerFactory loggerFactory, AppStateService appS
         timeout.CancelAfter(ConnectionTimeout);
 
         var started = Stopwatch.GetTimestamp();
-        (ConnectionStatus, string?) result;
+        (ConnectionStatus Status, string? Reason) result;
+        _relayFailure = null;
         try
         {
             // Bounded here too, so a driver step that ignores the token cannot hold the session lock past the timeout.
@@ -278,11 +285,13 @@ public class TreadmillManager(ILoggerFactory loggerFactory, AppStateService appS
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error during treadmill connection");
+            if (ex is ESPHomeConnectionException)
+                _relayFailure = ex.Message;
             result = (ConnectionStatus.Error, $"Error connecting to {BaseBluetoothClient.Label(deviceName)}: {ex.Message}");
         }
 
         _logger.LogWarning("Attempt for {Device} failed after {Elapsed:F1} s: {Status} ({Reason})", deviceName,
-            Stopwatch.GetElapsedTime(started).TotalSeconds, result.Item1, result.Item2 ?? "cancelled");
+            Stopwatch.GetElapsedTime(started).TotalSeconds, result.Status, result.Reason ?? "cancelled");
         await RetireActiveAsync();
         return result;
     }
@@ -308,19 +317,21 @@ public class TreadmillManager(ILoggerFactory loggerFactory, AppStateService appS
 
         var rssi = client.Rssi;
         var level = SignalStrength.Classify(SignalKind.Bluetooth, rssi);
+        // A cleared reading is not logged: the drop that cleared it logs the last signal heard.
         if (level != _signalLevel)
         {
             _signalLevel = level;
-            _logger.LogInformation("Signal from {Device} is {Level}{Rssi}", BaseBluetoothClient.Label(deviceName), level,
-                rssi is { } dbm ? $" ({dbm} dBm)" : "");
+            if (rssi is { } dbm)
+                _logger.LogInformation("Signal from {Device} is {Level} ({Rssi} dBm)", BaseBluetoothClient.Label(deviceName),
+                    level, dbm);
         }
         appState.PublishDeviceSignal(rssi);
     }
 
     /// <summary>
     /// Retires the dropped service and connects fresh instances of its driver, the first at once and then backing off
-    /// up to <see cref="MaxReconnectDelay"/>, until one succeeds or the session is ended by <see cref="DisconnectAsync"/>
-    /// or a connect to another treadmill.
+    /// up to <see cref="MaxReconnectDelay"/>, or <see cref="MaxRelayReconnectDelay"/> while the relay itself fails, until
+    /// one succeeds or the session is ended by <see cref="DisconnectAsync"/> or a connect to another treadmill.
     /// </summary>
     private async Task ReconnectAsync(TreadmillDriver driver, string deviceName, BluetoothConnectionSettings connection,
         CancellationToken session, string reason)
@@ -376,9 +387,10 @@ public class TreadmillManager(ILoggerFactory loggerFactory, AppStateService appS
                     _sessionLock.Release();
                 }
 
+                var maxDelay = _relayFailure != null ? MaxRelayReconnectDelay : MaxReconnectDelay;
                 delay = delay == TimeSpan.Zero
                     ? FirstReconnectDelay
-                    : TimeSpan.FromTicks(Math.Min(delay.Ticks * 2, MaxReconnectDelay.Ticks));
+                    : TimeSpan.FromTicks(Math.Min(delay.Ticks * 2, maxDelay.Ticks));
             }
         }
         catch (OperationCanceledException) when (session.IsCancellationRequested)
@@ -399,6 +411,7 @@ public class TreadmillManager(ILoggerFactory loggerFactory, AppStateService appS
         _session = null;
         _sessionDevice = null;
         _sessionConnection = null;
+        _relayFailure = null;
         Interlocked.Exchange(ref _reconnecting, 0);
 
         await RetireActiveAsync();
@@ -663,8 +676,9 @@ public class TreadmillManager(ILoggerFactory loggerFactory, AppStateService appS
     /// Checks that an ESPHome relay accepts an API session, without touching the treadmill, its Bluetooth
     /// client, or the saved configuration. A live relay session for the same settings answers directly; otherwise a
     /// temporary probe session is opened. Returns <see cref="RelayCheckResult.Later"/> at once while a connect, scan or
-    /// disconnect is running, for the caller to check again later. Throws with a user-facing reason when the relay is
-    /// not usable.
+    /// disconnect is running, or while a session through this relay is between attempts, for the caller to check again
+    /// later; the session's attempts are then the only check, so a struggling relay gets one client. Throws with a
+    /// user-facing reason when the relay is not usable, including when the session's last attempt found it so.
     /// </summary>
     public async Task<RelayCheckResult> CheckRelayAsync(BluetoothConnectionSettings connection,
         CancellationToken cancellationToken)
@@ -675,9 +689,10 @@ public class TreadmillManager(ILoggerFactory loggerFactory, AppStateService appS
         ESPHomeBluetoothClient? live;
         try
         {
-            live = _activeClient is ESPHomeBluetoothClient { IsRelayConnected: true } client && _sessionConnection == settings
-                ? client
-                : null;
+            var sessionRelay = _session is { IsCancellationRequested: false } && _sessionConnection == settings;
+            live = sessionRelay && _activeClient is ESPHomeBluetoothClient { IsRelayConnected: true } client ? client : null;
+            if (sessionRelay && live == null)
+                return _relayFailure is { } failure ? throw new ESPHomeConnectionException(failure) : RelayCheckResult.Later;
         }
         finally
         {
