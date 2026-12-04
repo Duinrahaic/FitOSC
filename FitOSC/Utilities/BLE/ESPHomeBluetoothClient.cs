@@ -193,7 +193,7 @@ public sealed class ESPHomeBluetoothClient : BaseBluetoothClient
                 _devices.TryGetValue(selectedAddress, out device);
             }
             if (device == null)
-                throw new InvalidOperationException("The selected treadmill was not found near the proxy. Scan again with the treadmill powered on.");
+                throw new InvalidOperationException("The selected treadmill was not found near the proxy. Check that it is on and not connected to another app; if this keeps happening, power-cycle the relay.");
 
             // A previous PC/API session can leave this BLE link alive on the
             // proxy. Reset it before discovering a fresh service database.
