@@ -61,6 +61,16 @@
                 </div>
             </div>
         }
+        <div class="row inline">
+            <div class="lab">
+                <span class="t">Clear history</span>
+                @if (_clearStatus is not null)
+                {
+                    <small role="status">@_clearStatus</small>
+                }
+            </div>
+            <button class="settings-btn danger" type="button" @onclick="ClearHistory">@(_confirmClear ? "Delete all" : "Clear")</button>
+        </div>
     </div>
 
     <h3>Sound</h3>
@@ -89,6 +99,10 @@
             <div class="lab"><label for="settings-steamvr">Launch with SteamVR</label></div>
             <input class="switch" type="checkbox" role="switch" id="settings-steamvr"
                    @bind="Draft.LaunchWithSteamVR" @bind:after="Notify" />
+        </div>
+        <div class="row inline">
+            <div class="lab"><span class="t">Run onboarding</span></div>
+            <button class="settings-btn" type="button" @onclick="RunSetup">Launch</button>
         </div>
     </div>
 
@@ -123,14 +137,6 @@
         </div>
     }
 
-    <div class="row actions">
-        <button class="settings-btn" type="button" @onclick="RunSetup">Run setup</button>
-        <button class="settings-btn danger" type="button" @onclick="ClearHistory">@(_confirmClear ? "Delete all history" : "Clear history")</button>
-    </div>
-    @if (_clearStatus is not null)
-    {
-        <p class="note spaced" role="status">@_clearStatus</p>
-    }
 </section>
 
 @code {
