@@ -25,6 +25,9 @@ public class AppStateInfo
     /// <summary>What the treadmill connection is doing or why it failed, for the user.</summary>
     public string? BluetoothDetail { get; set; }
 
+    /// <summary>The connected treadmill's last heard signal in dBm, or null without a reading.</summary>
+    public int? DeviceSignal { get; set; }
+
     // OpenVR tracking data
     public OpenVRData OpenVR { get; set; } = new OpenVRData();
 

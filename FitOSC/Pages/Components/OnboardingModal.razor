@@ -132,6 +132,8 @@
                                     <div class="ob-device @(connected ? "connected" : "")">
                                         <i class="fa-brands fa-bluetooth-b" aria-hidden="true"></i>
                                         <span class="ob-device-name">@BaseBluetoothClient.Label(device)</span>
+                                        <SignalBars Kind="SignalKind.Bluetooth"
+                                                    Dbm="@(connected ? _appState?.DeviceSignal : _discoveredDevices.TryGetValue(device, out var rssi) ? rssi : null)" />
                                         @if (connected)
                                         {
                                             <span class="ob-connected"><i class="fa-solid fa-check" aria-hidden="true"></i>Connected</span>
@@ -242,7 +244,8 @@
     private bool _hasScanned;
     private bool _isConnecting;
     private string? _connectingDevice;
-    private List<string> _discoveredDevices = new();
+    // Found treadmills by name, with the signal of their latest advertisement.
+    private Dictionary<string, int> _discoveredDevices = new();
     private bool _copied;
 
     private AppStateInfo? _appState;
@@ -343,8 +346,8 @@
     private IEnumerable<string> Devices()
     {
         if (IsConnected && !string.IsNullOrEmpty(ConnectedDevice))
-            return _discoveredDevices.Where(device => device != ConnectedDevice).Prepend(ConnectedDevice);
-        return _discoveredDevices;
+            return _discoveredDevices.Keys.Where(device => device != ConnectedDevice).Prepend(ConnectedDevice);
+        return _discoveredDevices.Keys;
     }
 
     private async Task ScanForDevices()
@@ -356,11 +359,10 @@
         try
         {
             // Several short scans so devices appear as they are found.
-            var found = new HashSet<string>();
             for (var i = 0; i < 5; i++)
             {
-                found.UnionWith(await TreadmillManager.ScanAsync(TimeSpan.FromSeconds(2), _connection));
-                _discoveredDevices = found.ToList();
+                foreach (var device in await TreadmillManager.ScanAsync(TimeSpan.FromSeconds(2), _connection))
+                    _discoveredDevices[device.Name] = device.Rssi;
                 await InvokeAsync(StateHasChanged);
             }
         }

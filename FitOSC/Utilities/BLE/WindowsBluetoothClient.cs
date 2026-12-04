@@ -19,6 +19,11 @@ namespace FitOSC.Utilities.BLE
         private GattSession? _gattSession;
         private GattDeviceService? _service;
         private BluetoothLEAdvertisementWatcher? _watcher;
+        private BluetoothLEAdvertisementWatcher? _signalWatcher;
+
+        // The GATT session's latest status, reported with a drop.
+        private GattSessionStatus? _gattStatus;
+        private BluetoothError? _gattError;
 
         // Addresses of treadmills connected before, by name, shared by every client so a reconnect skips the scan.
         private static readonly ConcurrentDictionary<string, ulong> KnownAddresses = new(StringComparer.OrdinalIgnoreCase);
@@ -63,15 +68,16 @@ namespace FitOSC.Utilities.BLE
         public override string? DeviceName => _device?.Name;
 
         /// <summary>
-        /// Scans for all available Bluetooth LE devices and returns their names.
+        /// Scans for all available Bluetooth LE devices and returns their names with their latest signal.
         /// </summary>
         /// <param name="scanDuration">How long to scan for devices</param>
         /// <param name="serviceUuidFilter">Optional service UUID to filter devices by</param>
-        /// <returns>List of discovered device names</returns>
-        public override async Task<IEnumerable<string>> ScanAsync(TimeSpan scanDuration, Guid? serviceUuidFilter = null,
+        /// <returns>List of discovered devices</returns>
+        public override async Task<IReadOnlyList<ScannedDevice>> ScanAsync(TimeSpan scanDuration, Guid? serviceUuidFilter = null,
             CancellationToken cancellationToken = default)
         {
-            var discoveredDevices = new HashSet<string>();
+            // Advertisements arrive on other threads; the latest signal per name is kept.
+            var discoveredDevices = new ConcurrentDictionary<string, short>();
             // Devices heard without a name, by address, with the services they advertise; reported in the scan summary
             // so a treadmill heard without a name can be told apart from one not heard at all.
             var unnamedDevices = new ConcurrentDictionary<ulong, string>();
@@ -104,11 +110,13 @@ namespace FitOSC.Utilities.BLE
                             }
                         }
 
-                        if (!string.IsNullOrEmpty(name) && !discoveredDevices.Contains(name))
+                        if (!string.IsNullOrEmpty(name))
                         {
-                            discoveredDevices.Add(name);
-                            logger.LogDebug("Discovered device: {Name} ({Address}, {Type})", name, args.BluetoothAddress,
-                                args.AdvertisementType);
+                            if (discoveredDevices.TryAdd(name, args.RawSignalStrengthInDBm))
+                                logger.LogDebug("Discovered device: {Name} ({Address}, {Type}, {Rssi} dBm)", name,
+                                    args.BluetoothAddress, args.AdvertisementType, args.RawSignalStrengthInDBm);
+                            else
+                                discoveredDevices[name] = args.RawSignalStrengthInDBm;
                         }
                         else if (string.IsNullOrEmpty(name) && args.Advertisement.ServiceUuids.Count > 0)
                         {
@@ -132,16 +140,17 @@ namespace FitOSC.Utilities.BLE
 
                 // Stop the watcher
                 scanWatcher.Stop();
+                var devices = discoveredDevices.Select(d => new ScannedDevice(d.Key, d.Value)).OrderBy(d => d.Name).ToList();
                 logger.LogInformation("BLE scan completed. Found {Count} devices: {Names}. Unnamed with services: {Unnamed}",
-                    discoveredDevices.Count, string.Join(", ", discoveredDevices.OrderBy(d => d)),
+                    devices.Count, string.Join(", ", devices.Select(d => $"{d.Name} ({d.Rssi} dBm)")),
                     unnamedDevices.IsEmpty ? "none" : string.Join("; ", unnamedDevices.Values.OrderBy(d => d)));
 
-                return discoveredDevices.OrderBy(d => d).ToList();
+                return devices;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 logger.LogError(ex, "Error during BLE scan");
-                return Enumerable.Empty<string>();
+                return [];
             }
             finally
             {
@@ -186,11 +195,13 @@ namespace FitOSC.Utilities.BLE
 
                 try
                 {
-                    var address = await ScanForDeviceAsync(serviceUuid, deviceName, cancellationToken);
+                    var (address, rssi) = await ScanForDeviceAsync(serviceUuid, deviceName, cancellationToken);
                     logger.LogInformation("Scan completed in {Elapsed} ms", sw.ElapsedMilliseconds);
 
                     if (!await OpenAsync(address, serviceUuid, cancellationToken))
                         return false;
+
+                    ReportRssi(rssi);
 
                     if (!string.IsNullOrEmpty(deviceName))
                         KnownAddresses[deviceName.Trim()] = address;
@@ -287,10 +298,13 @@ namespace FitOSC.Utilities.BLE
                 description.ToString());
         }
 
-        /// <summary>Scans until a matching device advertises and returns its address; throws on timeout or cancellation.</summary>
-        private async Task<ulong> ScanForDeviceAsync(Guid serviceUuid, string? deviceName, CancellationToken cancellationToken)
+        /// <summary>
+        /// Scans until a matching device advertises and returns its address and signal; throws on timeout or cancellation.
+        /// </summary>
+        private async Task<(ulong Address, short Rssi)> ScanForDeviceAsync(Guid serviceUuid, string? deviceName,
+            CancellationToken cancellationToken)
         {
-            var tcs = new TaskCompletionSource<ulong>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var tcs = new TaskCompletionSource<(ulong, short)>(TaskCreationOptions.RunContinuationsAsynchronously);
 
             _watcher = CreateAdvertisementWatcher();
 
@@ -311,12 +325,13 @@ namespace FitOSC.Utilities.BLE
                     if (nameMatch || serviceMatch)
                     {
                         logger.LogInformation(
-                            "Discovered device {Name} ({Addr}), match={MatchType}",
+                            "Discovered device {Name} ({Addr}), match={MatchType}, signal {Rssi} dBm",
                             string.IsNullOrEmpty(name) ? "<no name>" : name,
                             args.BluetoothAddress,
-                            nameMatch ? "Name" : "Service");
+                            nameMatch ? "Name" : "Service",
+                            args.RawSignalStrengthInDBm);
 
-                        tcs.TrySetResult(args.BluetoothAddress);
+                        tcs.TrySetResult((args.BluetoothAddress, args.RawSignalStrengthInDBm));
                         sender.Stop();
                     }
                 }
@@ -399,7 +414,51 @@ namespace FitOSC.Utilities.BLE
             _linkAge.Restart();
             logger.LogInformation("Connected to {Name} ({Addr:X}) with service {ServiceUuid}; link status {Status}",
                 _device.Name, address, serviceUuid, _device.ConnectionStatus);
+            StartSignalWatcher(address);
             return true;
+        }
+
+        /// <summary>
+        /// Listens, without scanning actively, for the connected device's advertisements to keep the signal reading
+        /// current. Most treadmills stop advertising once connected, so it often stays at the reading from connecting.
+        /// </summary>
+        private void StartSignalWatcher(ulong address)
+        {
+            StopSignalWatcher();
+            try
+            {
+                var watcher = new BluetoothLEAdvertisementWatcher
+                {
+                    ScanningMode = BluetoothLEScanningMode.Passive,
+                    AllowExtendedAdvertisements = true
+                };
+                watcher.Received += (_, args) =>
+                {
+                    if (args.BluetoothAddress == address)
+                        ReportRssi(args.RawSignalStrengthInDBm);
+                };
+                watcher.Start();
+                _signalWatcher = watcher;
+            }
+            catch (Exception ex)
+            {
+                logger.LogDebug(ex, "Could not listen for the connected device's signal");
+            }
+        }
+
+        private void StopSignalWatcher()
+        {
+            var watcher = _signalWatcher;
+            _signalWatcher = null;
+            try
+            {
+                if (watcher?.Status == BluetoothLEAdvertisementWatcherStatus.Started)
+                    watcher.Stop();
+            }
+            catch (Exception ex)
+            {
+                logger.LogDebug(ex, "Error stopping the signal watcher");
+            }
         }
 
         private void StopWatcher()
@@ -434,13 +493,20 @@ namespace FitOSC.Utilities.BLE
             if (sender.ConnectionStatus != BluetoothConnectionStatus.Disconnected || ignored != null)
                 return;
 
-            logger.LogWarning("Device disconnected: {Name} after {Age:F1} s connected", sender.Name, _linkAge.Elapsed.TotalSeconds);
-            RaiseConnectionLost();
+            // Windows reports no Bluetooth disconnect reason; the session's last status and error are the closest.
+            var reason = $"PC Bluetooth link to {sender.Name} dropped after {_linkAge.Elapsed.TotalSeconds:F1} s " +
+                         $"(GATT session {_gattStatus?.ToString() ?? "unknown"}, error {_gattError?.ToString() ?? "none"}; {LinkSummary})";
+            logger.LogWarning("Device disconnected: {Reason}", reason);
+            RaiseConnectionLost(reason);
         }
 
-        private void GattSession_SessionStatusChanged(GattSession sender, GattSessionStatusChangedEventArgs args) =>
-            logger.LogInformation("GATT session status {Status} (error {Error}) after {Age:F1} s", args.Status, args.Error,
-                _linkAge.Elapsed.TotalSeconds);
+        private void GattSession_SessionStatusChanged(GattSession sender, GattSessionStatusChangedEventArgs args)
+        {
+            _gattStatus = args.Status;
+            _gattError = args.Error;
+            logger.LogInformation("GATT session status {Status} (error {Error}) after {Age:F1} s; {Link}", args.Status,
+                args.Error, _linkAge.Elapsed.TotalSeconds, LinkSummary);
+        }
 
         private void GattSession_MaxPduSizeChanged(GattSession sender, object args) =>
             logger.LogInformation("GATT max PDU size is now {Size}", sender.MaxPduSize);
@@ -566,6 +632,7 @@ namespace FitOSC.Utilities.BLE
                     (ch, args) =>
                     {
                         if (args.CharacteristicValue == null) return;
+                        NoteActivity();
                         var reader = DataReader.FromBuffer(args.CharacteristicValue);
                         var data = new byte[args.CharacteristicValue.Length];
                         reader.ReadBytes(data);
@@ -848,6 +915,7 @@ namespace FitOSC.Utilities.BLE
         private async Task TearDownAsync()
         {
             StopWatcher();
+            StopSignalWatcher();
 
             if (_device == null)
                 return;
@@ -940,6 +1008,8 @@ namespace FitOSC.Utilities.BLE
                 }
                 _device = null;
                 _linkAge.Reset();
+                _gattStatus = null;
+                _gattError = null;
 
                 logger.LogInformation("Disconnected successfully.");
             }

@@ -12,8 +12,8 @@ public interface ITreadmillService : IAsyncDisposable
 {
     bool IsConnected { get; }
 
-    /// <summary>Raised when an established connection drops on its own.</summary>
-    event Action? ConnectionLost;
+    /// <summary>Raised when an established connection drops on its own, with where and why it dropped.</summary>
+    event Action<string>? ConnectionLost;
 
     /// <summary>Connects and initializes the treadmill. Returns true only once it is ready to stream and accept commands.</summary>
     Task<bool> ConnectAsync(string deviceName, CancellationToken cancellationToken);
@@ -36,7 +36,7 @@ public abstract class TreadmillService : ITreadmillService
     protected readonly BaseBluetoothClient Client;
     public bool IsConnected => Client.IsConnected;
 
-    public event Action? ConnectionLost;
+    public event Action<string>? ConnectionLost;
 
     private readonly AppStateService AppState;
 
@@ -48,10 +48,10 @@ public abstract class TreadmillService : ITreadmillService
     {
         Client = client;
         AppState = appState;
-        Client.ConnectionLost += () =>
+        Client.ConnectionLost += reason =>
         {
             if (!_closed)
-                ConnectionLost?.Invoke();
+                ConnectionLost?.Invoke(reason);
         };
     }
 

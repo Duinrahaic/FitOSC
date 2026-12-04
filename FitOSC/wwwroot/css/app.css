@@ -2170,6 +2170,12 @@ html .app main {
   color: var(--settings-muted);
   background: #262626;
 }
+.settings-window .device-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
 .settings-window .device-name {
   display: block;
   font-size: 15px;
@@ -2624,6 +2630,9 @@ html .app main {
 .bt-connection-status.error::before {
   background: #ff8a80;
 }
+.bt-connection-status.has-signal::before {
+  content: none;
+}
 
 .bt-connection-detail {
   color: #ff8a80;
@@ -2758,4 +2767,42 @@ html .app main {
   50% {
     opacity: 0.6;
   }
+}
+.signal-bars {
+  --signal-color: #81c784;
+  display: inline-flex;
+  align-items: flex-end;
+  flex: none;
+  gap: 2px;
+  height: 12px;
+}
+.signal-bars i {
+  display: block;
+  width: 3px;
+  border-radius: 1px;
+  background: #4a4a4a;
+}
+.signal-bars i:nth-child(1) {
+  height: 5px;
+}
+.signal-bars i:nth-child(2) {
+  height: 8px;
+}
+.signal-bars i:nth-child(3) {
+  height: 12px;
+}
+.signal-bars.good i {
+  background: var(--signal-color);
+}
+.signal-bars.fair {
+  --signal-color: #ffd54f;
+}
+.signal-bars.fair i:nth-child(-n+2) {
+  background: var(--signal-color);
+}
+.signal-bars.poor {
+  --signal-color: #ff8a80;
+}
+.signal-bars.poor i:nth-child(1) {
+  background: var(--signal-color);
 }

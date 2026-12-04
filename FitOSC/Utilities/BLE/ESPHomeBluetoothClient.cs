@@ -36,7 +36,7 @@ public sealed class ESPHomeBluetoothClient : BaseBluetoothClient
 
     private sealed record Notification(long Generation, uint Handle, Action<byte[]> Callback, byte[] Data);
 
-    private sealed record DiscoveredDevice(ulong Address, uint AddressType, string Name)
+    private sealed record DiscoveredDevice(ulong Address, uint AddressType, string Name, int Rssi)
     {
         public string DisplayName => $"{Name} [{FormatAddress(Address)}]";
     }
@@ -54,6 +54,11 @@ public sealed class ESPHomeBluetoothClient : BaseBluetoothClient
 
     /// <summary>Whether the API session to the relay is open, with or without a treadmill.</summary>
     public bool IsRelayConnected => _session?.IsConnected == true;
+
+    private ESPHomeWifiSignal? _wifiSignal;
+
+    /// <summary>The relay's Wi-Fi signal in dBm, or null when its firmware reports none.</summary>
+    public int? RelayWifiRssi => IsRelayConnected ? _wifiSignal?.Dbm : null;
 
     private async Task<ESPHomeApiConnection> GetSessionAsync(CancellationToken cancellationToken)
     {
@@ -75,6 +80,7 @@ public sealed class ESPHomeBluetoothClient : BaseBluetoothClient
             await session.SendAsync(ApiMessageType.SubscribeBluetoothLeAdvertisementsRequest,
                 new SubscribeBluetoothLEAdvertisementsRequest { Flags = 1 }, cancellationToken);
             _logger.LogInformation("Connected directly to ESPHome proxy {Host}:{Port}", _settings.Host, _settings.Port);
+            _ = FollowWifiSignalAsync(session);
             return session;
         }
         catch
@@ -84,7 +90,34 @@ public sealed class ESPHomeBluetoothClient : BaseBluetoothClient
         }
     }
 
-    public override async Task<IEnumerable<string>> ScanAsync(TimeSpan duration, Guid? serviceUuidFilter = null,
+    /// <summary>
+    /// Follows the relay's Wi-Fi signal for this session, alongside the treadmill's traffic. A relay without a
+    /// <c>wifi_signal</c> sensor just reports none.
+    /// </summary>
+    private async Task FollowWifiSignalAsync(ESPHomeApiConnection session)
+    {
+        try
+        {
+            var signal = await ESPHomeWifiSignal.StartAsync(session, CancellationToken.None);
+            if (signal == null)
+            {
+                _logger.LogDebug("The ESPHome proxy has no Wi-Fi signal sensor");
+                return;
+            }
+            if (_session != session)
+            {
+                signal.Dispose();
+                return;
+            }
+            _wifiSignal = signal;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Could not follow the ESPHome proxy's Wi-Fi signal");
+        }
+    }
+
+    public override async Task<IReadOnlyList<ScannedDevice>> ScanAsync(TimeSpan duration, Guid? serviceUuidFilter = null,
         CancellationToken cancellationToken = default)
     {
         await _operations.WaitAsync(cancellationToken);
@@ -94,7 +127,8 @@ public sealed class ESPHomeBluetoothClient : BaseBluetoothClient
             await ScanDevicesAsync(session, duration, null, cancellationToken);
             // Like local discovery, include named devices even if their service
             // UUID is only available after connecting.
-            return _devices.Values.Select(device => device.DisplayName).OrderBy(name => name).ToList();
+            return _devices.Values.Select(device => new ScannedDevice(device.DisplayName, device.Rssi))
+                .OrderBy(device => device.Name).ToList();
         }
         finally { _operations.Release(); }
     }
@@ -201,6 +235,7 @@ public sealed class ESPHomeBluetoothClient : BaseBluetoothClient
             if (!session.IsConnected || _address != device.Address)
                 throw new IOException("The treadmill disconnected during service discovery.");
             _ready = true;
+            ReportRssi(device.Rssi);
             return true;
         }
         catch
@@ -279,7 +314,9 @@ public sealed class ESPHomeBluetoothClient : BaseBluetoothClient
         await session.RequestAsync(ApiMessageType.BluetoothGattWriteDescriptorRequest,
             new BluetoothGATTWriteDescriptorRequest
             {
-                Address = address, Handle = descriptor.Handle, Data = ByteString.CopyFrom(new byte[] { value, 0 })
+                Address = address,
+                Handle = descriptor.Handle,
+                Data = ByteString.CopyFrom(new byte[] { value, 0 })
             }, ApiMessageType.BluetoothGattWriteResponse, BluetoothGATTWriteResponse.Parser,
             response => response.Address == address && response.Handle == descriptor.Handle,
             packet => GetGattFailure(packet, address, descriptor.Handle), cancellationToken);
@@ -306,7 +343,8 @@ public sealed class ESPHomeBluetoothClient : BaseBluetoothClient
                 await session.RequestAsync(ApiMessageType.BluetoothGattWriteRequest,
                     new BluetoothGATTWriteRequest
                     {
-                        Address = address, Handle = characteristic.Handle,
+                        Address = address,
+                        Handle = characteristic.Handle,
                         Response = withResponse || (characteristic.Properties & 4) == 0,
                         Data = ByteString.CopyFrom(command)
                     }, ApiMessageType.BluetoothGattWriteResponse, BluetoothGATTWriteResponse.Parser,
@@ -397,19 +435,28 @@ public sealed class ESPHomeBluetoothClient : BaseBluetoothClient
     {
         switch (packet.Type)
         {
-            case ApiMessageType.BluetoothLeRawAdvertisementsResponse when _scanning:
+            case ApiMessageType.BluetoothLeRawAdvertisementsResponse:
+                // The stream stays open all session, so a connected treadmill that keeps advertising keeps its signal current.
+                var connected = _address;
                 foreach (var advertisement in BluetoothLERawAdvertisementsResponse.Parser.ParseFrom(packet.Payload).Advertisements)
                 {
+                    if (connected != 0 && advertisement.Address == connected)
+                        ReportRssi(advertisement.Rssi);
+                    if (!_scanning)
+                        continue;
                     var name = ReadAdvertisedName(advertisement.Data.Span);
                     if (string.IsNullOrWhiteSpace(name))
                         continue;
-                    _devices[advertisement.Address] = new DiscoveredDevice(advertisement.Address, advertisement.AddressType, name);
+                    _devices[advertisement.Address] =
+                        new DiscoveredDevice(advertisement.Address, advertisement.AddressType, name, advertisement.Rssi);
                     if (advertisement.Address == _soughtAddress)
                         _sought?.TrySetResult();
                 }
                 break;
             case ApiMessageType.BluetoothGattNotifyDataResponse:
                 var data = BluetoothGATTNotifyDataResponse.Parser.ParseFrom(packet.Payload);
+                if (data.Address == _address)
+                    NoteActivity();
                 // Read the generation first, so a frame racing a disconnect is tagged with the link it came from.
                 var generation = Volatile.Read(ref _generation);
                 if (data.Address == _address && _subscriptions.TryGetValue(data.Handle, out var callback) &&
@@ -424,9 +471,32 @@ public sealed class ESPHomeBluetoothClient : BaseBluetoothClient
             case ApiMessageType.BluetoothDeviceConnectionResponse:
                 var state = BluetoothDeviceConnectionResponse.Parser.ParseFrom(packet.Payload);
                 if (state.Address == _address && !state.Connected)
-                    ClearDevice();
+                {
+                    var reason = $"Relay {_settings.Host} reported {Label(_deviceName ?? FormatAddress(state.Address))} " +
+                                 $"disconnected ({DescribeDisconnectCode(state.Error)}; {LinkSummary})";
+                    _logger.LogWarning("{Reason}", reason);
+                    ClearDevice(reason);
+                }
                 break;
         }
+    }
+
+    /// <summary>
+    /// The relay's disconnect code, raw, with the Bluetooth specification's name for the common ones.
+    /// </summary>
+    private static string DescribeDisconnectCode(int code)
+    {
+        var name = code switch
+        {
+            0 => "no error",
+            0x08 => "connection timeout: the signal was lost",
+            0x13 => "the treadmill ended the connection",
+            0x16 => "the relay ended the connection",
+            0x22 => "link layer response timeout",
+            0x3E => "connection failed to be established",
+            _ => null
+        };
+        return name == null ? $"code 0x{code:X2} ({code})" : $"code 0x{code:X2}, {name}";
     }
 
     private async Task PumpNotificationsAsync()
@@ -486,11 +556,13 @@ public sealed class ESPHomeBluetoothClient : BaseBluetoothClient
 
     private void HandleSessionClosed(Exception error)
     {
-        _logger.LogWarning("ESPHome proxy connection closed: {Reason}", error.Message);
-        ClearDevice();
+        var cause = error.InnerException is { } inner ? $"{error.Message} ({inner.GetType().Name}: {inner.Message})" : error.Message;
+        var reason = $"Relay session to {_settings.Host}:{_settings.Port} closed: {cause}; {LinkSummary}";
+        _logger.LogWarning(error.InnerException, "ESPHome proxy connection closed: {Reason}", reason);
+        ClearDevice(reason);
     }
 
-    private void ClearDevice()
+    private void ClearDevice(string reason)
     {
         var wasReady = _ready;
         _ready = false;
@@ -498,14 +570,15 @@ public sealed class ESPHomeBluetoothClient : BaseBluetoothClient
         _address = 0;
         _characteristics.Clear();
         _subscriptions.Clear();
+        ClearRssi();
         if (wasReady)
-            RaiseConnectionLost();
+            RaiseConnectionLost(reason);
     }
 
     private async Task DisconnectDeviceAsync()
     {
         var address = _address;
-        ClearDevice();
+        ClearDevice("Disconnected by FitOSC");
         if (address != 0 && _session?.IsConnected == true)
         {
             await _session.RequestAsync(ApiMessageType.BluetoothDeviceRequest,
@@ -523,12 +596,14 @@ public sealed class ESPHomeBluetoothClient : BaseBluetoothClient
             return;
         session.PacketReceived -= HandlePacket;
         session.ConnectionClosed -= HandleSessionClosed;
+        _wifiSignal?.Dispose();
+        _wifiSignal = null;
         try { await DisconnectDeviceAsync(); }
         catch (Exception ex) { _logger.LogWarning(ex, "Could not release the proxy's Bluetooth link before closing"); }
         finally
         {
             _session = null;
-            ClearDevice();
+            ClearDevice("Relay session closed by FitOSC");
             await session.DisposeAsync();
         }
     }

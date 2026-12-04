@@ -115,6 +115,7 @@ public partial class AppStateService
         _cachedAppState.TreadmillConfiguration = LatestConfiguration ?? _cachedAppState.TreadmillConfiguration;
         _cachedAppState.DeviceName = ConnectedDeviceName;
         _cachedAppState.BluetoothDetail = BluetoothDetail;
+        _cachedAppState.DeviceSignal = DeviceSignal;
 
         // Update nested OpenVR data in-place
         _cachedAppState.OpenVR.Yaw = LatestHeadYaw;
@@ -221,6 +222,17 @@ public partial class AppStateService
     {
         BluetoothDetail = detail;
         PublishInterfaceConnectionStatuses(AppInterface.Bluetooth, status);
+    }
+
+    /// <summary>The connected treadmill's last heard signal in dBm, or null without a reading.</summary>
+    public int? DeviceSignal { get; private set; }
+
+    public void PublishDeviceSignal(int? dbm)
+    {
+        if (DeviceSignal == dbm)
+            return;
+        DeviceSignal = dbm;
+        NotifyAppStateUpdated();
     }
 
     /// <summary>

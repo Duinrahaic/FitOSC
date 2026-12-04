@@ -1,5 +1,6 @@
 @using FitOSC.Models
 @using FitOSC.Services.Treadmill
+@using FitOSC.Utilities.BLE
 @inject TreadmillManager TreadmillManager
 @implements IDisposable
 
@@ -28,7 +29,13 @@
                  aria-busy="@(RelayStatus == RelayState.Checking ? "true" : "false")">
                 <div class="bt-connection-summary">
                     <span class="bt-connection-label">Relay</span>
-                    <span class="bt-connection-status @RelayStatusClass">@RelayStatusText</span>
+                    <span class="bt-connection-status @RelayStatusClass @(RelaySignal is null ? null : "has-signal")">
+                        @if (RelaySignal is { } signal)
+                        {
+                            <SignalBars Kind="SignalKind.WiFi" Dbm="signal" />
+                        }
+                        @RelayStatusText
+                    </span>
                 </div>
                 @if (Relay?.Detail is { } detail)
                 {
@@ -75,7 +82,7 @@
     private static readonly TimeSpan BusyRetryInterval = TimeSpan.FromSeconds(2);
 
     private enum RelayState { Incomplete, Checking, Success, Failed }
-    private sealed record RelayResult(BluetoothConnectionSettings Settings, bool Success, string? Detail = null);
+    private sealed record RelayResult(BluetoothConnectionSettings Settings, bool Success, string? Detail = null, int? WifiRssi = null);
 
     // The settings being monitored and the latest result for them. Both are cleared when
     // monitoring stops, so the key is held only while this editor shows an ESPHome relay.
@@ -100,6 +107,9 @@
         RelayState.Failed => "Connection failed",
         _ => "Not configured"
     };
+
+    // The relay's Wi-Fi signal, shown in place of the status dot once it is reachable and reports one.
+    private int? RelaySignal => RelayStatus == RelayState.Success ? Relay?.WifiRssi : null;
 
     private string? RelayStatusClass => RelayStatus switch
     {
@@ -151,10 +161,11 @@
                 RelayResult? result = null;
                 try
                 {
-                    if (await TreadmillManager.CheckRelayAsync(settings, token) == RelayCheckResult.Busy)
+                    var check = await TreadmillManager.CheckRelayAsync(settings, token);
+                    if (check.Busy)
                         next = BusyRetryInterval;
                     else
-                        result = new RelayResult(settings, true);
+                        result = new RelayResult(settings, true, WifiRssi: check.WifiRssi);
                 }
                 catch (Exception ex) when (!token.IsCancellationRequested)
                 {
