@@ -64,9 +64,11 @@
         <div class="row inline">
             <div class="lab">
                 <span class="t">Clear history</span>
-                <small role="status">@(_clearStatus ?? "This can't be undone.")</small>
+                <small>This can't be undone.</small>
+                <span class="visually-hidden" role="status">@(_cleared ? "History cleared." : null)</span>
             </div>
-            <button class="settings-btn danger" type="button" @onclick="ClearHistory">@(_confirmClear ? "Delete all" : "Clear")</button>
+            <button class="settings-btn danger" type="button" @onclick="ClearHistory" disabled="@_cleared"
+                    aria-label="@(_cleared ? "History cleared" : _confirmClear ? "Delete all history" : "Clear history")">@(_cleared ? "Cleared" : _confirmClear ? "Delete all" : "Clear")</button>
         </div>
     </div>
 
@@ -99,7 +101,7 @@
         </div>
         <div class="row inline">
             <div class="lab"><span class="t">Run onboarding</span></div>
-            <button class="settings-btn" type="button" @onclick="RunSetup">Launch</button>
+            <button class="settings-btn" type="button" @onclick="RunSetup" aria-label="Run onboarding">Launch</button>
         </div>
     </div>
 
@@ -142,7 +144,7 @@
     [Parameter] public EventCallback RunSetup { get; set; }
 
     private bool _confirmClear;
-    private string? _clearStatus;
+    private bool _cleared;
     private CancellationTokenSource? _confirmTimeout;
     private IJSObjectReference? _sounds;
 
@@ -208,12 +210,11 @@
         {
             HistoryService.ClearAllHistory();
             _confirmClear = false;
-            _clearStatus = "History cleared.";
+            _cleared = true;
             return;
         }
 
         _confirmClear = true;
-        _clearStatus = null;
         _confirmTimeout = new CancellationTokenSource();
         _ = DisarmClearAsync(_confirmTimeout.Token);
     }
@@ -225,7 +226,6 @@
         await InvokeAsync(() =>
         {
             _confirmClear = false;
-            _clearStatus = null;
             StateHasChanged();
         });
     }
