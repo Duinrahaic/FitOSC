@@ -15,6 +15,26 @@
     {
       "controller_type": "frame_controller",
       "binding_url": "bindings_frame_controller.json"
+    },
+    {
+      "controller_type": "pico_controller",
+      "binding_url": "bindings_pico_controller.json"
+    },
+    {
+      "controller_type": "vive_focus3_controller",
+      "binding_url": "bindings_vive_focus3_controller.json"
+    },
+    {
+      "controller_type": "hpmotioncontroller",
+      "binding_url": "bindings_hpmotioncontroller.json"
+    },
+    {
+      "controller_type": "holographic_controller",
+      "binding_url": "bindings_holographic_controller.json"
+    },
+    {
+      "controller_type": "playstation_vr2_sense",
+      "binding_url": "bindings_playstation_vr2_sense.json"
     }
   ],
   "actions": [
