@@ -49,7 +49,7 @@
         {
             <div class="row">
                 <div class="lab">
-                    <label for="settings-min-duration">Minimum saved session</label>
+                    <label for="settings-min-duration">Skip sessions shorter than</label>
                 </div>
                 <div class="ctl w-sm">
                     <div class="unit">
@@ -64,10 +64,7 @@
         <div class="row inline">
             <div class="lab">
                 <span class="t">Clear history</span>
-                @if (_clearStatus is not null)
-                {
-                    <small role="status">@_clearStatus</small>
-                }
+                <small role="status">@(_clearStatus ?? "This can't be undone.")</small>
             </div>
             <button class="settings-btn danger" type="button" @onclick="ClearHistory">@(_confirmClear ? "Delete all" : "Clear")</button>
         </div>
@@ -216,7 +213,7 @@
         }
 
         _confirmClear = true;
-        _clearStatus = "This can't be undone.";
+        _clearStatus = null;
         _confirmTimeout = new CancellationTokenSource();
         _ = DisarmClearAsync(_confirmTimeout.Token);
     }
