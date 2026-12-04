@@ -281,7 +281,8 @@ public sealed class ESPHomeBluetoothClient : BaseBluetoothClient
         slots = await WaitForSlotsAsync(current => !current.Allocated.Contains(address), StaleLinkReleaseTimeout,
             cancellationToken);
         if (!session.IsConnected)
-            throw new IOException("The ESPHome proxy disconnected while releasing its earlier Bluetooth connection.");
+            throw new ESPHomeConnectionException(
+                $"Relay {_settings.Host} closed its session while releasing its earlier Bluetooth connection to {FormatAddress(address)}. Power-cycle the relay if this repeats.");
         if (slots!.Allocated.Contains(address))
             throw new ESPHomeConnectionException(
                 $"Relay {_settings.Host} is still holding a stalled Bluetooth connection to {FormatAddress(address)}. Power-cycle the relay if this repeats.");
