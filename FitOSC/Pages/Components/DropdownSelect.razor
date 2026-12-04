@@ -50,10 +50,17 @@
 
     public async ValueTask DisposeAsync()
     {
-        if (_module is not null)
+        if (_module is null)
+            return;
+
+        try
         {
             await _module.InvokeVoidAsync("destroy", Id);
             await _module.DisposeAsync();
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException)
+        {
+            // The page reloaded or closed first, taking the menu and its listeners with it.
         }
     }
 }
