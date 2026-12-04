@@ -294,7 +294,7 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
             }
 
             var raw = speed is { } kph ? SpeedToRaw(kph) : CurrentSpeedRaw;
-            var level = incline is { } target && _maxIncline > _minIncline ? InclineToLevel(target) : _incline.Value;
+            var level = incline is { } target && _maxIncline > _minIncline ? InclineToLevel(target) : (byte)_incline.Value;
             _speed.Command(raw);
             _incline.Command(level);
             Logger.LogInformation("Setting Sperax speed {Speed:F1} km/h, incline {Incline}", FromRawSpeed(raw), level);
@@ -355,7 +355,7 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
     private byte DirectionControl => State == SperaxState.Reverse ? RunControlReverse : RunControlRun;
 
     // The last speed, kept within the current limits for a run command that only changes incline.
-    private byte CurrentSpeedRaw => Math.Clamp(_speed.Value, MinSpeedRaw, MaxSpeedRaw);
+    private byte CurrentSpeedRaw => Math.Clamp((byte)_speed.Value, MinSpeedRaw, MaxSpeedRaw);
 
     protected override void OnNotification(byte[] data)
     {
@@ -498,7 +498,7 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
         if (imperial == _imperial)
             return;
 
-        var kph = FromRawSpeed(_speed.Value);
+        var kph = FromRawSpeed((byte)_speed.Value);
         _imperial = imperial;
         _speed.Reset();
         _speed.Report(ToRawSpeed(kph));
