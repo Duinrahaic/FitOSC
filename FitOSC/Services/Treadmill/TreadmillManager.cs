@@ -9,7 +9,14 @@ using FitOSC.Utilities.BLE.ESPHome;
 
 namespace FitOSC.Services.Treadmill;
 
-public enum RelayCheckResult { Reachable, Busy }
+/// <summary>
+/// The outcome of checking an ESPHome relay: busy when a connect, scan or disconnect is running and it should be checked
+/// again later; otherwise reachable, with its Wi-Fi signal in dBm when its firmware reports one.
+/// </summary>
+public sealed record RelayCheckResult(bool Busy, int? WifiRssi = null)
+{
+    public static readonly RelayCheckResult Later = new(true);
+}
 
 /// <summary>
 /// Manages treadmill services (FTMS and the vendor drivers)
@@ -63,6 +70,10 @@ public class TreadmillManager(ILoggerFactory loggerFactory, AppStateService appS
 
     // When the current connection came up, for logging how long it lasted before a drop.
     private long _connectedSince;
+
+    // The last published status and signal level, so the log records changes rather than repeats.
+    private (ConnectionStatus Status, string? Detail)? _loggedStatus;
+    private SignalLevel _signalLevel;
 
     /// <summary>
     /// Why the last connect or scan failed, for the UI to show; null after one succeeds or a disconnect.
@@ -196,6 +207,12 @@ public class TreadmillManager(ILoggerFactory loggerFactory, AppStateService appS
     {
         if (status == ConnectionStatus.Connected)
             Interlocked.Exchange(ref _connectedSince, Stopwatch.GetTimestamp());
+        if (_loggedStatus != (status, detail))
+        {
+            _loggedStatus = (status, detail);
+            _logger.LogInformation("Treadmill connection {Status}{Detail}", status,
+                status == ConnectionStatus.Connected ? $": {deviceName}" : detail == null ? "" : $": {detail}");
+        }
         appState.SetConnectedDeviceName(deviceName);
         appState.PublishBluetoothStatus(status, detail);
     }
@@ -223,7 +240,8 @@ public class TreadmillManager(ILoggerFactory loggerFactory, AppStateService appS
         // Active before connecting so a drop during initialization is handled once the lock is free.
         _active = service;
         _activeClient = client;
-        service.ConnectionLost += () => OnConnectionLost(service, driver, deviceName, connection, session);
+        service.ConnectionLost += reason => OnConnectionLost(service, driver, deviceName, connection, session, reason);
+        client.SignalChanged += () => OnSignalChanged(client, deviceName);
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(session);
         timeout.CancelAfter(ConnectionTimeout);
@@ -270,12 +288,33 @@ public class TreadmillManager(ILoggerFactory loggerFactory, AppStateService appS
     }
 
     private void OnConnectionLost(ITreadmillService service, TreadmillDriver driver, string deviceName,
-        BluetoothConnectionSettings connection, CancellationToken session)
+        BluetoothConnectionSettings connection, CancellationToken session, string reason)
     {
         if (session.IsCancellationRequested || service != _active || Interlocked.Exchange(ref _reconnecting, 1) == 1)
+        {
+            _logger.LogInformation("Ignoring a lost connection to {Device} from a retired or reconnecting session: {Reason}",
+                deviceName, reason);
+            return;
+        }
+
+        _ = ReconnectAsync(driver, deviceName, connection, session, reason);
+    }
+
+    /// <summary>Publishes the active treadmill's signal, logging when its level changes.</summary>
+    private void OnSignalChanged(BaseBluetoothClient client, string deviceName)
+    {
+        if (client != _activeClient)
             return;
 
-        _ = ReconnectAsync(driver, deviceName, connection, session);
+        var rssi = client.Rssi;
+        var level = SignalStrength.Classify(SignalKind.Bluetooth, rssi);
+        if (level != _signalLevel)
+        {
+            _signalLevel = level;
+            _logger.LogInformation("Signal from {Device} is {Level}{Rssi}", BaseBluetoothClient.Label(deviceName), level,
+                rssi is { } dbm ? $" ({dbm} dBm)" : "");
+        }
+        appState.PublishDeviceSignal(rssi);
     }
 
     /// <summary>
@@ -284,13 +323,13 @@ public class TreadmillManager(ILoggerFactory loggerFactory, AppStateService appS
     /// or a connect to another treadmill.
     /// </summary>
     private async Task ReconnectAsync(TreadmillDriver driver, string deviceName, BluetoothConnectionSettings connection,
-        CancellationToken session)
+        CancellationToken session, string reason)
     {
         try
         {
             var lostAt = Stopwatch.GetTimestamp();
-            _logger.LogWarning("Lost connection to {Device} after {Uptime:F1} s connected; reconnecting", deviceName,
-                Stopwatch.GetElapsedTime(Interlocked.Read(ref _connectedSince), lostAt).TotalSeconds);
+            _logger.LogWarning("Lost connection to {Device} after {Uptime:F1} s connected: {Reason}; reconnecting", deviceName,
+                Stopwatch.GetElapsedTime(Interlocked.Read(ref _connectedSince), lostAt).TotalSeconds, reason);
             await _sessionLock.WaitAsync(session);
             try
             {
@@ -373,6 +412,8 @@ public class TreadmillManager(ILoggerFactory loggerFactory, AppStateService appS
         var active = _active;
         _active = null;
         _activeClient = null;
+        _signalLevel = SignalLevel.Unknown;
+        appState.PublishDeviceSignal(null);
         if (active == null)
             return;
 
@@ -582,8 +623,8 @@ public class TreadmillManager(ILoggerFactory loggerFactory, AppStateService appS
     /// </summary>
     /// <param name="duration">How long to scan for devices.</param>
     /// <param name="connection">Where to scan; the saved connection when null.</param>
-    /// <returns>List of discovered device names.</returns>
-    public async Task<IEnumerable<string>> ScanAsync(TimeSpan duration, BluetoothConnectionSettings? connection = null)
+    /// <returns>Discovered devices with their signal.</returns>
+    public async Task<IReadOnlyList<ScannedDevice>> ScanAsync(TimeSpan duration, BluetoothConnectionSettings? connection = null)
     {
         try
         {
@@ -612,7 +653,7 @@ public class TreadmillManager(ILoggerFactory loggerFactory, AppStateService appS
         }
     }
 
-    private async Task<IEnumerable<string>> ScanWithNewClientAsync(TimeSpan duration, BluetoothConnectionSettings settings)
+    private async Task<IReadOnlyList<ScannedDevice>> ScanWithNewClientAsync(TimeSpan duration, BluetoothConnectionSettings settings)
     {
         await using var client = clientFactory.Create(settings);
         return await client.ScanAsync(duration);
@@ -621,7 +662,7 @@ public class TreadmillManager(ILoggerFactory loggerFactory, AppStateService appS
     /// <summary>
     /// Checks that an ESPHome relay accepts an API session, without touching the treadmill, its Bluetooth
     /// client, or the saved configuration. A live relay session for the same settings answers directly; otherwise a
-    /// temporary probe session is opened. Returns <see cref="RelayCheckResult.Busy"/> at once while a connect, scan or
+    /// temporary probe session is opened. Returns <see cref="RelayCheckResult.Later"/> at once while a connect, scan or
     /// disconnect is running, for the caller to check again later. Throws with a user-facing reason when the relay is
     /// not usable.
     /// </summary>
@@ -630,20 +671,21 @@ public class TreadmillManager(ILoggerFactory loggerFactory, AppStateService appS
     {
         var settings = connection with { Host = connection.Host.Trim(), EncryptionKey = connection.EncryptionKey.Trim() };
         if (!await _sessionLock.WaitAsync(0, cancellationToken))
-            return RelayCheckResult.Busy;
-        bool liveSession;
+            return RelayCheckResult.Later;
+        ESPHomeBluetoothClient? live;
         try
         {
-            liveSession = _activeClient is ESPHomeBluetoothClient { IsRelayConnected: true } && _sessionConnection == settings;
+            live = _activeClient is ESPHomeBluetoothClient { IsRelayConnected: true } client && _sessionConnection == settings
+                ? client
+                : null;
         }
         finally
         {
             _sessionLock.Release();
         }
 
-        if (!liveSession)
-            await ESPHomeRelayProbe.ProbeAsync(settings, cancellationToken);
-        return RelayCheckResult.Reachable;
+        var wifiRssi = live != null ? live.RelayWifiRssi : await ESPHomeRelayProbe.ProbeAsync(settings, cancellationToken);
+        return new RelayCheckResult(false, wifiRssi);
     }
 
     /// <summary>

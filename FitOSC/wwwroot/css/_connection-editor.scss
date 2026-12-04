@@ -124,6 +124,7 @@
   &.ok::before { background: #81c784; }
   &.busy::before { background: $color-accent; }
   &.error::before { background: #ff8a80; }
+  &.has-signal::before { content: none; }
 }
 
 .bt-connection-detail {

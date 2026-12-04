@@ -29,7 +29,13 @@
         <div class="row inline">
             <span class="device-icon" aria-hidden="true"><i class="fa-brands fa-bluetooth-b"></i></span>
             <div class="lab">
-                <span class="device-name">@DeviceTitle</span>
+                <span class="device-title">
+                    <span class="device-name">@DeviceTitle</span>
+                    @if (IsConnected)
+                    {
+                        <SignalBars Kind="SignalKind.Bluetooth" Dbm="_appState?.DeviceSignal" />
+                    }
+                </span>
                 <span class="status @StatusClass" role="status">@StatusText</span>
             </div>
             @if (IsConnected)
@@ -58,9 +64,10 @@
                     @foreach (var device in _discoveredDevices)
                     {
                         <li>
-                            <span class="name">@BaseBluetoothClient.Label(device)</span>
-                            <button class="settings-btn" type="button" @onclick="() => ConnectToDevice(device)" disabled="@Busy">
-                                @(_connectingDevice == device ? "Connecting…" : "Connect")
+                            <span class="name">@BaseBluetoothClient.Label(device.Name)</span>
+                            <SignalBars Kind="SignalKind.Bluetooth" Dbm="device.Rssi" />
+                            <button class="settings-btn" type="button" @onclick="() => ConnectToDevice(device.Name)" disabled="@Busy">
+                                @(_connectingDevice == device.Name ? "Connecting…" : "Connect")
                             </button>
                         </li>
                     }
@@ -98,7 +105,7 @@
     private bool _isScanning;
     private bool _hasScanned;
     private string? _connectingDevice;
-    private List<string> _discoveredDevices = new();
+    private List<ScannedDevice> _discoveredDevices = new();
 
     private bool Busy => _isScanning || _connectingDevice is not null;
 

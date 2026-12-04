@@ -406,6 +406,7 @@
     background: #262626;
   }
 
+  .device-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .device-name { display: block; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
 
   .results { margin: 0; color: var(--settings-muted); font-size: 12.5px; }

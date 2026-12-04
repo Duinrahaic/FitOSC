@@ -179,8 +179,9 @@ internal sealed class ESPHomeApiConnection : IAsyncDisposable
                     await SendAsync(ApiMessageType.PingResponse, new PingResponse(), _lifetime.Token);
                 else if (packet.Type == ApiMessageType.DisconnectRequest)
                 {
+                    var reason = DisconnectRequest.Parser.ParseFrom(packet.Payload).Reason;
                     await SendAsync(ApiMessageType.DisconnectResponse, new DisconnectResponse(), _lifetime.Token);
-                    Abort(new IOException("The ESPHome device closed the connection."));
+                    Abort(new IOException($"The ESPHome device closed the connection (reason {reason})."));
                     return;
                 }
                 else

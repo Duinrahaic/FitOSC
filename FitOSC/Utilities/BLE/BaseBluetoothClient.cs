@@ -27,11 +27,66 @@
         }
 
         /// <summary>
-        /// Raised when an established connection drops without <see cref="DisconnectAsync"/> being called.
+        /// Raised when an established connection drops without <see cref="DisconnectAsync"/> being called, with where
+        /// and why it dropped as far as the client can tell.
         /// </summary>
-        public event Action? ConnectionLost;
+        public event Action<string>? ConnectionLost;
 
-        protected void RaiseConnectionLost() => ConnectionLost?.Invoke();
+        protected void RaiseConnectionLost(string reason) => ConnectionLost?.Invoke(reason);
+
+        // Readings within this of the last raised one change nothing worth showing.
+        private const int SignalChangeThreshold = 5;
+
+        private int? _rssi;
+        private int? _raisedRssi;
+        private long _lastActivity;
+
+        /// <summary>
+        /// Strength in dBm of the connected device's latest advertisement, or null before one is heard. Neither backend
+        /// measures a connected link, so this is the last reading heard rather than a live one.
+        /// </summary>
+        public int? Rssi => _rssi;
+
+        /// <summary>Raised when <see cref="Rssi"/> changes level or moves noticeably.</summary>
+        public event Action? SignalChanged;
+
+        protected void ReportRssi(int dbm)
+        {
+            _rssi = dbm;
+            var raised = _raisedRssi;
+            if (raised is { } last && Math.Abs(last - dbm) < SignalChangeThreshold &&
+                SignalStrength.Classify(SignalKind.Bluetooth, last) == SignalStrength.Classify(SignalKind.Bluetooth, dbm))
+                return;
+
+            _raisedRssi = dbm;
+            SignalChanged?.Invoke();
+        }
+
+        /// <summary>Forgets the reading of a previous connection.</summary>
+        protected void ClearRssi()
+        {
+            if (_rssi == null)
+                return;
+            _rssi = null;
+            _raisedRssi = null;
+            SignalChanged?.Invoke();
+        }
+
+        /// <summary>Records that the device just sent data, for <see cref="LinkSummary"/>.</summary>
+        protected void NoteActivity() => Interlocked.Exchange(ref _lastActivity, Environment.TickCount64);
+
+        /// <summary>The last signal and data heard from the device, for logging a drop.</summary>
+        protected string LinkSummary
+        {
+            get
+            {
+                var signal = _rssi is { } rssi ? $"last signal {rssi} dBm" : "no signal reading";
+                var activity = Interlocked.Read(ref _lastActivity);
+                var data = activity == 0 ? "no data received"
+                    : $"last data {(Environment.TickCount64 - activity) / 1000.0:F1} s ago";
+                return $"{signal}, {data}";
+            }
+        }
 
         /// <summary>
         /// Connects to a BLE device providing the given service UUID.
@@ -40,11 +95,11 @@
         public abstract Task<bool> ConnectAsync(Guid serviceUuid, string? deviceName, CancellationToken cancellationToken);
 
         /// <summary>
-        /// Lists the names of nearby devices, for choosing one to pass to <see cref="ConnectAsync"/>.
+        /// Lists nearby devices with their signal, for choosing one whose name to pass to <see cref="ConnectAsync"/>.
         /// </summary>
         /// <param name="duration">How long to listen for advertisements.</param>
         /// <param name="serviceUuidFilter">Optional service UUID; devices advertising other services are left out.</param>
-        public abstract Task<IEnumerable<string>> ScanAsync(TimeSpan duration, Guid? serviceUuidFilter = null,
+        public abstract Task<IReadOnlyList<ScannedDevice>> ScanAsync(TimeSpan duration, Guid? serviceUuidFilter = null,
             CancellationToken cancellationToken = default);
 
         /// <summary>

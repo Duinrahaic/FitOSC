@@ -34,6 +34,11 @@ enum ApiMessageType {
   BLUETOOTH_GATT_NOTIFY_RESPONSE = 84;
   DEVICE_INFO_RESPONSE = 10;
   DEVICE_CAPABILITIES_RESPONSE = 150;
+  LIST_ENTITIES_REQUEST = 11;
+  LIST_ENTITIES_SENSOR_RESPONSE = 16;
+  LIST_ENTITIES_DONE_RESPONSE = 19;
+  SUBSCRIBE_STATES_REQUEST = 20;
+  SENSOR_STATE_RESPONSE = 25;
 }
 
 message HelloRequest {
@@ -108,6 +113,56 @@ message DeviceInfoRequest {
 message DeviceCapabilitiesRequest {
 
   // Empty
+}
+
+// Entities and sensor states, for the relay's Wi-Fi signal sensor.
+message ListEntitiesRequest {
+  // Empty
+}
+message ListEntitiesDoneResponse {
+  // Empty
+}
+message SubscribeStatesRequest {
+  // Empty
+}
+
+enum EntityCategory {
+  ENTITY_CATEGORY_NONE = 0;
+  ENTITY_CATEGORY_CONFIG = 1;
+  ENTITY_CATEGORY_DIAGNOSTIC = 2;
+}
+
+enum SensorStateClass {
+  STATE_CLASS_NONE = 0;
+  STATE_CLASS_MEASUREMENT = 1;
+  STATE_CLASS_TOTAL_INCREASING = 2;
+  STATE_CLASS_TOTAL = 3;
+  STATE_CLASS_MEASUREMENT_ANGLE = 4;
+}
+
+message ListEntitiesSensorResponse {
+  string object_id = 1;
+  fixed32 key = 2;
+  string name = 3;
+  reserved 4; // Deprecated: was string unique_id
+
+  string icon = 5;
+  string unit_of_measurement = 6;
+  int32 accuracy_decimals = 7;
+  bool force_update = 8;
+  string device_class = 9;
+  SensorStateClass state_class = 10;
+  reserved 11; // Deprecated: legacy_last_reset_type
+  bool disabled_by_default = 12;
+  EntityCategory entity_category = 13;
+  uint32 device_id = 14;
+}
+message SensorStateResponse {
+  fixed32 key = 1;
+  float state = 2;
+  // If the sensor does not have a valid state yet.
+  bool missing_state = 3;
+  uint32 device_id = 4;
 }
 
 message BluetoothProxyCapabilities {
