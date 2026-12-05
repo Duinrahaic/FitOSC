@@ -10,11 +10,11 @@ public sealed class CommandedValue
     // Commands come from the UI while reports come from notifications.
     private readonly object _gate = new();
     private bool _pending;
-    private byte? _lastReported;
+    private int? _lastReported;
     private long _lastChangedAt;
-    private byte _value;
+    private int _value;
 
-    public byte Value
+    public int Value
     {
         get
         {
@@ -23,7 +23,7 @@ public sealed class CommandedValue
         }
     }
 
-    public void Command(byte value)
+    public void Command(int value)
     {
         lock (_gate)
         {
@@ -33,7 +33,7 @@ public sealed class CommandedValue
         }
     }
 
-    public void Report(byte value)
+    public void Report(int value)
     {
         lock (_gate)
         {
