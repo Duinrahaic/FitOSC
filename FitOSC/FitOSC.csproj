@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+<Project Sdk="Microsoft.NET.Sdk.Web">
     <PropertyGroup>
         <TargetFramework>net8.0-windows10.0.19041</TargetFramework>
         <RuntimeIdentifier>win-x64</RuntimeIdentifier>
@@ -12,7 +12,7 @@
         <ImplicitUsings>enable</ImplicitUsings>
         <PublishSingleFile>true</PublishSingleFile>
         <ApplicationIcon>Assets\icon.ico</ApplicationIcon>
-        <Version>2.1.0</Version>
+        <Version>2.2.0</Version>
     </PropertyGroup>
     <PropertyGroup>
         <ServerGarbageCollection>false</ServerGarbageCollection>
@@ -60,7 +60,10 @@
     </ItemGroup>
     <ItemGroup>
         <PackageReference Include="Blazored.LocalStorage" Version="4.5.0"/>
-        <PackageReference Include="InTheHand.BluetoothLE" Version="4.0.43" />
+        <PackageReference Include="Google.Protobuf" Version="3.36.2" />
+        <PackageReference Include="Grpc.Tools" Version="2.84.0" PrivateAssets="All" />
+        <PackageReference Include="Noise.NET" Version="1.0.0" />
+        <PackageReference Include="libsodium" Version="1.0.22" />
         <PackageReference Include="LucHeart.CoreOSC" Version="1.4.0" />
         <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="8.0.10"/>
         <PackageReference Include="Microsoft.AspNetCore.Components.WebView" Version="8.0.10"/>
@@ -79,6 +82,7 @@
         <PackageReference Include="Serilog.Sinks.Async" Version="2.0.0"/>
         <PackageReference Include="Serilog.Sinks.Console" Version="6.0.0" />
         <PackageReference Include="Serilog.Sinks.File" Version="6.0.0"/>
+        <PackageReference Include="Velopack" Version="1.2.161"/>
         <TrimmableAssembly Include="Avalonia.Themes.Fluent"/>
         <TrimmableAssembly Include="Avalonia.Themes.Default"/>
         <!--Condition below is needed to remove Avalonia.Diagnostics package from build output in Release configuration.-->
@@ -134,8 +138,11 @@
         <_ContentIncludedByDefault Remove="wwwroot\js\popper.min.js" />
     </ItemGroup>
     <ItemGroup>
+        <!-- Native libraries load from disk, so they stay beside the exe rather than in the single-file bundle. -->
         <ContentWithTargetPath Include="OpenVR\openvr_api.dll">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+            <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+            <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
             <TargetPath>openvr_api.dll</TargetPath>
         </ContentWithTargetPath>
     </ItemGroup>
@@ -143,9 +150,47 @@
         <Content Update="SteamVR\**\*">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
         </Content>
+        <None Update="SteamVR\fitosc.vrmanifest">
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+        </None>
+        <None Update="SteamVR\icon.png">
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+        </None>
     </ItemGroup>
     <ItemGroup>
       <Folder Include="Extensions\" />
+    </ItemGroup>
+    <!-- The SteamVR driver is C++, which dotnet can't build, so Visual Studio's MSBuild is found with vswhere.
+         It ships in SteamVR\driver\fitosc; SteamVRDriverService copies it out of the app folder before registering it. -->
+    <PropertyGroup>
+        <SteamVRDriverDir>$(MSBuildThisFileDirectory)..\SteamVRDriver\</SteamVRDriverDir>
+        <SteamVRDriverDll>$(SteamVRDriverDir)fitosc\bin\win64\driver_fitosc.dll</SteamVRDriverDll>
+        <VsWhere>$(MSBuildProgramFiles32)\Microsoft Visual Studio\Installer\vswhere.exe</VsWhere>
+    </PropertyGroup>
+    <ItemGroup>
+        <SteamVRDriverSource Include="$(SteamVRDriverDir)src\**;$(SteamVRDriverDir)third_party\**;$(SteamVRDriverDir)FitOSC.SteamVRDriver.vcxproj" />
+    </ItemGroup>
+    <Target Name="BuildSteamVRDriver" BeforeTargets="BeforeBuild" Inputs="@(SteamVRDriverSource)" Outputs="$(SteamVRDriverDll)">
+        <Exec Condition="Exists('$(VsWhere)')" ConsoleToMSBuild="true" StandardOutputImportance="low"
+              Command="&quot;$(VsWhere)&quot; -latest -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -find MSBuild\**\Bin\MSBuild.exe">
+            <Output TaskParameter="ConsoleOutput" PropertyName="VsMSBuild" />
+        </Exec>
+        <Warning Condition="'$(VsMSBuild)' == ''" Text="Visual Studio C++ tools not found; building without the SteamVR driver." />
+        <!-- This target only runs when the driver sources are newer than the DLL, so one left from an earlier build is stale. -->
+        <Delete Condition="'$(VsMSBuild)' == ''" Files="$(SteamVRDriverDll)" />
+        <Exec Condition="'$(VsMSBuild)' != ''" Command="&quot;$(VsMSBuild)&quot; &quot;$(SteamVRDriverDir)FitOSC.SteamVRDriver.vcxproj&quot; -p:Configuration=Release -p:Platform=x64 -nologo -v:m" />
+    </Target>
+    <Target Name="IncludeSteamVRDriver" AfterTargets="BuildSteamVRDriver" BeforeTargets="AssignTargetPaths" Condition="Exists('$(SteamVRDriverDll)')">
+        <ItemGroup>
+            <_SteamVRDriverFile Include="$(SteamVRDriverDir)fitosc\**\*"
+                                Exclude="$(SteamVRDriverDir)fitosc\**\*.lib;$(SteamVRDriverDir)fitosc\**\*.exp;$(SteamVRDriverDir)fitosc\**\*.pdb" />
+            <ContentWithTargetPath Include="@(_SteamVRDriverFile)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"
+                                   ExcludeFromSingleFile="true" TargetPath="SteamVR\driver\fitosc\%(_SteamVRDriverFile.RecursiveDir)%(_SteamVRDriverFile.Filename)%(_SteamVRDriverFile.Extension)" />
+        </ItemGroup>
+    </Target>
+    <ItemGroup>
+      <Protobuf Include="Utilities\BLE\ESPHome\api.proto" GrpcServices="None" />
+      <None Update="Utilities\BLE\ESPHome\ESPHome-LICENSE" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" TargetPath="licenses\ESPHome.txt" />
     </ItemGroup>
     <ItemGroup>
       <None Remove="Assets\icon.ico" />
