@@ -74,21 +74,25 @@ public static class ServiceExtensions
 
     public static ILoggingBuilder RegisterLogger(this ILoggingBuilder builder)
     {
+        var logConfig = new LoggerConfiguration()
+            .MinimumLevel.Debug()
+            .MinimumLevel.Override("Microsoft", Serilog.Events.LogEventLevel.Information)
+            .Enrich.FromLogContext()
+#if DEBUG
+            .WriteTo.Console()
+#endif
+            .WriteTo.Sink(SinkInstance)
+            // A daily file a user can send when reporting a problem; the last week is kept.
+            .WriteTo.Async(a => a.File(
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "FitOSC", "logs", "fitosc-.log"),
+                rollingInterval: RollingInterval.Day,
+                retainedFileCountLimit: 7,
+                outputTemplate: "{Timestamp:HH:mm:ss.fff} {Level:u3} [{SourceContext}] {Message:lj}{NewLine}{Exception}"));
+
+        Log.Logger = logConfig.CreateLogger();
         builder
             .ClearProviders()
-            .AddSerilog(new LoggerConfiguration()
-                .MinimumLevel.Debug()
-                .MinimumLevel.Override("Microsoft", Serilog.Events.LogEventLevel.Information)
-                .Enrich.FromLogContext()
-                .WriteTo.Console()
-                .WriteTo.Sink(SinkInstance)
-                // A daily file a user can send when reporting a problem; the last week is kept.
-                .WriteTo.File(
-                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "FitOSC", "logs", "fitosc-.log"),
-                    rollingInterval: RollingInterval.Day,
-                    retainedFileCountLimit: 7,
-                    outputTemplate: "{Timestamp:HH:mm:ss.fff} {Level:u3} [{SourceContext}] {Message:lj}{NewLine}{Exception}")
-                .CreateLogger());
+            .AddSerilog(dispose: true);
         return builder;
     }
 

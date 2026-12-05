@@ -8,6 +8,7 @@ using FitOSC.Client.Views;
 using FitOSC.Services;
 using FitOSC.Services.SteamVRDriver;
 using FitOSC.Services.Treadmill;
+using Serilog;
 using Application = Avalonia.Application;
 
 namespace FitOSC;
@@ -67,6 +68,7 @@ public class App : Application, IDisposable
         if (AppHost?.Services.GetService<SteamVRDriverService>() is { } steamVRDriver)
             steamVRDriver.Shutdown();
 
+        Log.CloseAndFlush();
         Environment.Exit(0);
     }
 

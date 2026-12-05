@@ -34,23 +34,12 @@
             <DependentUpon>App.axaml</DependentUpon>
             <SubType>Code</SubType>
         </Compile>
-        <Compile Update="Desktop\Views\MainWindow.axaml.cs">
-            <DependentUpon>MainWindow.axaml</DependentUpon>
-            <SubType>Code</SubType>
-        </Compile>
-        <Compile Update="Desktop\Views\MainWindow.axaml.cs">
-            <DependentUpon>MainWindow.axaml</DependentUpon>
-            <SubType>Code</SubType>
-        </Compile>
         <Compile Update="Client\Views\ClientWindow.axaml.cs">
             <DependentUpon>ClientWindow.axaml</DependentUpon>
             <SubType>Code</SubType>
         </Compile>
         <Compile Remove="Devices\FTMSDevice.cs"/>
         <Compile Remove="MainWindow.axaml.cs"/>
-        <Content Update="wwwroot\fonts\brush-script-mt.ttf">
-          <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-        </Content>
         <Content Update="wwwroot\js\three.min.js">
           <CopyToOutputDirectory>Always</CopyToOutputDirectory>
         </Content>
@@ -59,83 +48,29 @@
         </Content>
     </ItemGroup>
     <ItemGroup>
-        <PackageReference Include="Blazored.LocalStorage" Version="4.5.0"/>
         <PackageReference Include="Google.Protobuf" Version="3.36.2" />
         <PackageReference Include="Grpc.Tools" Version="2.84.0" PrivateAssets="All" />
         <PackageReference Include="Noise.NET" Version="1.0.0" />
         <PackageReference Include="libsodium" Version="1.0.22" />
         <PackageReference Include="LucHeart.CoreOSC" Version="1.4.0" />
-        <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="8.0.10"/>
-        <PackageReference Include="Microsoft.AspNetCore.Components.WebView" Version="8.0.10"/>
         <PackageReference Include="Microsoft.AspNetCore.Components.WebView.WindowsForms" Version="8.0.91"/>
 
         <PackageReference Include="Avalonia" Version="11.1.4"/>
         <PackageReference Include="Avalonia.Desktop" Version="11.1.4"/>
         <PackageReference Include="Avalonia.ReactiveUI" Version="11.1.4"/>
         <PackageReference Include="Avalonia.Themes.Fluent" Version="11.1.4"/>
-        <PackageReference Include="Avalonia.Themes.Simple" Version="11.1.4"/>
         <PackageReference Include="NAudio.Midi" Version="2.2.1" />
         <PackageReference Include="OscQueryLibrary" Version="1.1.1" />
         <PackageReference Include="Serilog" Version="4.3.0" />
-        <PackageReference Include="Serilog.Extensions.Hosting" Version="9.0.0" />
         <PackageReference Include="Serilog.Extensions.Logging" Version="9.0.2" />
         <PackageReference Include="Serilog.Sinks.Async" Version="2.0.0"/>
-        <PackageReference Include="Serilog.Sinks.Console" Version="6.0.0" />
+        <PackageReference Condition="'$(Configuration)' == 'Debug'" Include="Serilog.Sinks.Console" Version="6.0.0" />
         <PackageReference Include="Serilog.Sinks.File" Version="6.0.0"/>
         <PackageReference Include="Velopack" Version="1.2.161"/>
         <TrimmableAssembly Include="Avalonia.Themes.Fluent"/>
         <TrimmableAssembly Include="Avalonia.Themes.Default"/>
         <!--Condition below is needed to remove Avalonia.Diagnostics package from build output in Release configuration.-->
         <PackageReference Condition="'$(Configuration)' == 'Debug'" Include="Avalonia.Diagnostics" Version="11.1.4"/>
-    </ItemGroup>
-    <ItemGroup>
-        <_ContentIncludedByDefault Remove="wwwroot\css\app.css" />
-        <_ContentIncludedByDefault Remove="wwwroot\css\fonts\font-awesome\css\all.css" />
-        <_ContentIncludedByDefault Remove="wwwroot\css\fonts\font-awesome\css\all.min.css" />
-        <_ContentIncludedByDefault Remove="wwwroot\css\fonts\font-awesome\css\brands.css" />
-        <_ContentIncludedByDefault Remove="wwwroot\css\fonts\font-awesome\css\brands.min.css" />
-        <_ContentIncludedByDefault Remove="wwwroot\css\fonts\font-awesome\css\fontawesome.css" />
-        <_ContentIncludedByDefault Remove="wwwroot\css\fonts\font-awesome\css\fontawesome.min.css" />
-        <_ContentIncludedByDefault Remove="wwwroot\css\fonts\font-awesome\css\regular.css" />
-        <_ContentIncludedByDefault Remove="wwwroot\css\fonts\font-awesome\css\regular.min.css" />
-        <_ContentIncludedByDefault Remove="wwwroot\css\fonts\font-awesome\css\solid.css" />
-        <_ContentIncludedByDefault Remove="wwwroot\css\fonts\font-awesome\css\solid.min.css" />
-        <_ContentIncludedByDefault Remove="wwwroot\css\fonts\font-awesome\css\svg-with-js.css" />
-        <_ContentIncludedByDefault Remove="wwwroot\css\fonts\font-awesome\css\svg-with-js.min.css" />
-        <_ContentIncludedByDefault Remove="wwwroot\css\fonts\font-awesome\css\v4-font-face.css" />
-        <_ContentIncludedByDefault Remove="wwwroot\css\fonts\font-awesome\css\v4-font-face.min.css" />
-        <_ContentIncludedByDefault Remove="wwwroot\css\fonts\font-awesome\css\v4-shims.css" />
-        <_ContentIncludedByDefault Remove="wwwroot\css\fonts\font-awesome\css\v4-shims.min.css" />
-        <_ContentIncludedByDefault Remove="wwwroot\css\fonts\font-awesome\css\v5-font-face.css" />
-        <_ContentIncludedByDefault Remove="wwwroot\css\fonts\font-awesome\css\v5-font-face.min.css" />
-        <_ContentIncludedByDefault Remove="wwwroot\css\fonts\font-awesome\LICENSE.txt" />
-        <_ContentIncludedByDefault Remove="wwwroot\css\fonts\font-awesome\webfonts\fa-brands-400.ttf" />
-        <_ContentIncludedByDefault Remove="wwwroot\css\fonts\font-awesome\webfonts\fa-brands-400.woff2" />
-        <_ContentIncludedByDefault Remove="wwwroot\css\fonts\font-awesome\webfonts\fa-regular-400.ttf" />
-        <_ContentIncludedByDefault Remove="wwwroot\css\fonts\font-awesome\webfonts\fa-regular-400.woff2" />
-        <_ContentIncludedByDefault Remove="wwwroot\css\fonts\font-awesome\webfonts\fa-solid-900.ttf" />
-        <_ContentIncludedByDefault Remove="wwwroot\css\fonts\font-awesome\webfonts\fa-solid-900.woff2" />
-        <_ContentIncludedByDefault Remove="wwwroot\css\fonts\font-awesome\webfonts\fa-v4compatibility.ttf" />
-        <_ContentIncludedByDefault Remove="wwwroot\css\fonts\font-awesome\webfonts\fa-v4compatibility.woff2" />
-        <_ContentIncludedByDefault Remove="wwwroot\css\fonts\lucide.css" />
-        <_ContentIncludedByDefault Remove="wwwroot\css\fonts\lucide.svg" />
-        <_ContentIncludedByDefault Remove="wwwroot\css\fonts\lucide.ttf" />
-        <_ContentIncludedByDefault Remove="wwwroot\css\fonts\lucide.woff" />
-        <_ContentIncludedByDefault Remove="wwwroot\css\fonts\lucide.woff2" />
-        <_ContentIncludedByDefault Remove="wwwroot\css\fonts\open-iconic.eot" />
-        <_ContentIncludedByDefault Remove="wwwroot\css\fonts\open-iconic.otf" />
-        <_ContentIncludedByDefault Remove="wwwroot\css\fonts\open-iconic.svg" />
-        <_ContentIncludedByDefault Remove="wwwroot\css\fonts\open-iconic.ttf" />
-        <_ContentIncludedByDefault Remove="wwwroot\css\fonts\open-iconic.woff" />
-        <_ContentIncludedByDefault Remove="wwwroot\css\fonts\VarelaRound-Regular.ttf" />
-        <_ContentIncludedByDefault Remove="wwwroot\css\icons.css" />
-        <_ContentIncludedByDefault Remove="wwwroot\css\scss\app.css" />
-        <_ContentIncludedByDefault Remove="wwwroot\css\scss\app.css.map" />
-        <_ContentIncludedByDefault Remove="wwwroot\css\scss\app.scss" />
-        <_ContentIncludedByDefault Remove="wwwroot\css\scss\_main.scss" />
-        <_ContentIncludedByDefault Remove="wwwroot\css\scss\_variables.scss" />
-        <_ContentIncludedByDefault Remove="wwwroot\js\jquery-3.7.1.min.js" />
-        <_ContentIncludedByDefault Remove="wwwroot\js\popper.min.js" />
     </ItemGroup>
     <ItemGroup>
         <!-- Native libraries load from disk, so they stay beside the exe rather than in the single-file bundle. -->
