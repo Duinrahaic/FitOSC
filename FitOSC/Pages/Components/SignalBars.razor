@@ -1,0 +1,18 @@
+@using FitOSC.Utilities.BLE
+
+<span class="signal-bars @Level.ToString().ToLowerInvariant()" role="img" title="@Description" aria-label="@Description">
+    <i></i><i></i><i></i>
+</span>
+
+@code {
+    [Parameter, EditorRequired] public SignalKind Kind { get; set; }
+
+    /// <summary>The signal in dBm, or null without a reading.</summary>
+    [Parameter] public int? Dbm { get; set; }
+
+    private SignalLevel Level => SignalStrength.Classify(Kind, Dbm);
+
+    private string Description => Dbm is { } dbm
+        ? $"{(Kind == SignalKind.WiFi ? "Wi-Fi" : "Bluetooth")} signal {Level.ToString().ToLowerInvariant()}, {dbm} dBm"
+        : "No signal reading";
+}

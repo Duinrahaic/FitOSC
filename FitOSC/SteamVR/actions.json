@@ -11,6 +11,30 @@
     {
       "controller_type": "vive_controller",
       "binding_url": "bindings_vive_controller.json"
+    },
+    {
+      "controller_type": "frame_controller",
+      "binding_url": "bindings_frame_controller.json"
+    },
+    {
+      "controller_type": "pico_controller",
+      "binding_url": "bindings_pico_controller.json"
+    },
+    {
+      "controller_type": "vive_focus3_controller",
+      "binding_url": "bindings_vive_focus3_controller.json"
+    },
+    {
+      "controller_type": "hpmotioncontroller",
+      "binding_url": "bindings_hpmotioncontroller.json"
+    },
+    {
+      "controller_type": "holographic_controller",
+      "binding_url": "bindings_holographic_controller.json"
+    },
+    {
+      "controller_type": "playstation_vr2_sense",
+      "binding_url": "bindings_playstation_vr2_sense.json"
     }
   ],
   "actions": [
@@ -45,6 +69,11 @@
       "requirement": "optional"
     },
     {
+      "name": "/actions/fitosc/in/SpeedStepHold",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
       "name": "/actions/fitosc/in/TempSpeedUp",
       "type": "boolean",
       "requirement": "optional"
@@ -71,6 +100,11 @@
     },
     {
       "name": "/actions/fitosc/in/EnableOverride",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/fitosc/in/SwapWalkingMode",
       "type": "boolean",
       "requirement": "optional"
     },
@@ -136,6 +170,7 @@
       "/actions/fitosc/in/OverrideSpeedUp": "Override Speed Up",
       "/actions/fitosc/in/OverrideSpeedDown": "Override Speed Down",
       "/actions/fitosc/in/ManualMovement": "Manual Movement",
+      "/actions/fitosc/in/SpeedStepHold": "Hold to Step Speed",
       "/actions/fitosc/in/TempSpeedUp": "Temp Speed Up",
       "/actions/fitosc/in/TempSpeedDown": "Temp Speed Down",
       "/actions/fitosc/in/TreadmillEnable": "Treadmill Enable",
@@ -147,6 +182,7 @@
       "/actions/fitosc/in/WalkingSpeedUp": "Walking Speed Up",
       "/actions/fitosc/in/WalkingSpeedDown": "Walking Speed Down",
       "/actions/fitosc/in/EnableOverride": "Enable Override Mode",
+      "/actions/fitosc/in/SwapWalkingMode": "Swap Walking Mode",
       "/actions/fitosc/in/Preset1": "Override Preset 1",
       "/actions/fitosc/in/Preset2": "Override Preset 2",
       "/actions/fitosc/in/Preset3": "Override Preset 3",
