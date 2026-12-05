@@ -121,11 +121,8 @@ public class BlazorWebView : NativeControlHost
                 // Core features
                 "--enable-experimental-web-platform-features",
 
-                // Reduce background process overhead
+                // Reduce background process overhead (keep occlusion/backgrounding enabled so hidden WebGL pauses in VR)
                 "--disable-background-networking",
-                "--disable-background-timer-throttling",
-                "--disable-backgrounding-occluded-windows",
-                "--disable-renderer-backgrounding",
 
                 // Disable unused browser features for desktop app
                 "--disable-client-side-phishing-detection",
