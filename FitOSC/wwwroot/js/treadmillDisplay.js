@@ -27,6 +27,8 @@ window.TreadmillDisplay = {
     lastRenderTime: 0,
     isVisible: true,
     needsRender: true,
+    onResizeHandler: null,
+    onVisibilityChangeHandler: null,
 
     // Smoothing factor (0-1, higher = more responsive, lower = smoother)
     speedSmoothingFactor: 0.15,
@@ -123,19 +125,31 @@ window.TreadmillDisplay = {
         this.scene.add(ambientLight);
 
         // Handle window resize
-        window.addEventListener('resize', () => this.onWindowResize(containerId));
+        this.onResizeHandler = () => this.onWindowResize(containerId);
+        window.addEventListener('resize', this.onResizeHandler);
 
-        // Handle visibility changes to pause rendering when hidden
-        document.addEventListener('visibilitychange', () => {
+        // Handle visibility changes to stop the animation loop while hidden/occluded
+        this.isVisible = !document.hidden;
+        this.onVisibilityChangeHandler = () => {
             this.isVisible = !document.hidden;
             if (this.isVisible) {
                 this.lastRenderTime = 0; // Reset to render immediately when visible again
+                this.lastFrameTime = 0;  // Avoid a large deltaTime jump after being paused
                 this.needsRender = true;
+                if (!this.animationFrameId && this.renderer) {
+                    this.animate();
+                }
+            } else if (this.animationFrameId) {
+                cancelAnimationFrame(this.animationFrameId);
+                this.animationFrameId = null;
             }
-        });
+        };
+        document.addEventListener('visibilitychange', this.onVisibilityChangeHandler);
 
-        // Start animation loop
-        this.animate();
+        // Start animation loop only while visible
+        if (this.isVisible) {
+            this.animate();
+        }
 
         console.log('Three.js display initialized');
         return true;
@@ -734,14 +748,15 @@ window.TreadmillDisplay = {
     },
 
     animate: function() {
+        // Stop scheduling frames when hidden or disposed
+        if (!this.isVisible || !this.renderer) {
+            this.animationFrameId = null;
+            return;
+        }
+
         this.animationFrameId = requestAnimationFrame(() => this.animate());
 
         const now = performance.now();
-
-        // Skip rendering if not visible (window hidden/minimized)
-        if (!this.isVisible) {
-            return;
-        }
 
         // FPS limiting - skip frame if not enough time has passed
         const fpsInterval = 1000 / this.targetFPS;
@@ -991,6 +1006,16 @@ window.TreadmillDisplay = {
     dispose: function() {
         if (this.animationFrameId) {
             cancelAnimationFrame(this.animationFrameId);
+            this.animationFrameId = null;
+        }
+
+        if (this.onResizeHandler) {
+            window.removeEventListener('resize', this.onResizeHandler);
+            this.onResizeHandler = null;
+        }
+        if (this.onVisibilityChangeHandler) {
+            document.removeEventListener('visibilitychange', this.onVisibilityChangeHandler);
+            this.onVisibilityChangeHandler = null;
         }
 
         if (this.renderer) {
