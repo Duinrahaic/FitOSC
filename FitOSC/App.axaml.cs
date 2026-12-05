@@ -102,6 +102,7 @@ public class App : Application, IDisposable
         {
             MessageBox.Show(ex.ToString(), "FitOSC Fatal Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
             Console.WriteLine(ex);
+            Log.CloseAndFlush();
             Environment.Exit(0);
         }
     }
