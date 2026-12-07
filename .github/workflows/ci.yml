@@ -40,26 +40,32 @@ jobs:
           "RELEASE_VERSION=$($tag.Substring(1))" >> $env:GITHUB_ENV
 
       # Publishing a previously staged draft creates its tag on GitHub and triggers push: tags.
-      # Skip rebuilding when that published release is already live.
+      # Skip rebuilding when that published release is already live, and fail closed on lookup errors.
       - name: Check existing release
         id: release_check
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $ErrorActionPreference = 'Continue'
-          $PSNativeCommandUseErrorActionPreference = $false
-          $existing = gh api "repos/${{ github.repository }}/releases/tags/$env:RELEASE_TAG" 2>$null
-          if ($LASTEXITCODE -eq 0 -and $existing) {
-            $release = $existing | ConvertFrom-Json
+          $headers = @{
+            Authorization = "Bearer $env:GH_TOKEN"
+            Accept        = "application/vnd.github+json"
+            "User-Agent"  = "FitOSC-Release-Workflow"
+          }
+          try {
+            $release = Invoke-RestMethod -Uri "https://api.github.com/repos/${{ github.repository }}/releases/tags/$env:RELEASE_TAG" -Headers $headers -Method Get
             if (-not $release.draft) {
               Write-Host "Published release $env:RELEASE_TAG already exists ($($release.html_url)); skipping build and upload."
               "already_published=true" >> $env:GITHUB_OUTPUT
               exit 0
             }
+          } catch {
+            $status = if ($_.Exception.Response) { [int]$_.Exception.Response.StatusCode } else { 0 }
+            if ($status -ne 404) {
+              throw "Failed to check existing release $env:RELEASE_TAG (HTTP $status): $($_.Exception.Message)"
+            }
           }
           "already_published=false" >> $env:GITHUB_OUTPUT
-          exit 0
 
       - name: Checkout
         if: steps.release_check.outputs.already_published != 'true'
@@ -95,6 +101,28 @@ jobs:
           vpk pack --packId FitOSC --packVersion $env:RELEASE_VERSION --packDir ./publish --mainExe FitOSC.exe
           --packTitle FitOSC --packAuthors Duinrahaic --icon ./FitOSC/Assets/icon.ico
           --splashImage ./splash.png --splashProgressColor "#4caf50" --outputDir ./releases
+
+      # Velopack refuses --merge when a release already contains releases.win.json, so clear stale assets
+      # from any existing draft for this tag before restaging (preserving the draft and its patch notes).
+      - name: Clear stale assets on existing draft release
+        if: steps.release_check.outputs.already_published != 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $headers = @{
+            Authorization = "Bearer $env:GH_TOKEN"
+            Accept        = "application/vnd.github+json"
+            "User-Agent"  = "FitOSC-Release-Workflow"
+          }
+          $releases = Invoke-RestMethod -Uri "https://api.github.com/repos/${{ github.repository }}/releases?per_page=100" -Headers $headers -Method Get
+          $draft = $releases | Where-Object { $_.draft -and $_.tag_name -eq $env:RELEASE_TAG } | Select-Object -First 1
+          if ($draft) {
+            Write-Host "Found existing draft release #$($draft.id) for $env:RELEASE_TAG; clearing $($draft.assets.Count) asset(s) before restaging."
+            foreach ($asset in $draft.assets) {
+              Invoke-RestMethod -Uri "https://api.github.com/repos/${{ github.repository }}/releases/assets/$($asset.id)" -Headers $headers -Method Delete | Out-Null
+            }
+          }
 
       - name: Stage GitHub draft release
         if: steps.release_check.outputs.already_published != 'true'
