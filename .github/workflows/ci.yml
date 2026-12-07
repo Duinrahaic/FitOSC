@@ -1,5 +1,5 @@
-# Stable release: builds the installer, portable zip and update packages for a version tag and publishes them as a
-# GitHub release on Velopack's default channel, which installed apps on the Stable channel update from.
+# Stable release: builds the installer, portable zip and update packages for a version tag and stages them as a
+# GitHub draft release on Velopack's default channel, ready for patch notes and review before publishing.
 name: Release (Windows)
 
 on:
@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: Release tag to publish, for example v2.1.1
+        description: Release tag to stage, for example v2.2.0
         required: true
 
 permissions:
@@ -22,50 +22,83 @@ jobs:
     timeout-minutes: 30
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Set up .NET
-        uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: '8.0.x'
-
       - name: Read version from release tag
         shell: pwsh
+        env:
+          INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
-          $tag = if ("${{ github.event_name }}" -eq "workflow_dispatch") {
-            "${{ inputs.release_tag }}"
+          $tag = if ($env:GITHUB_EVENT_NAME -eq "workflow_dispatch") {
+            $env:INPUT_RELEASE_TAG
           } else {
-            "${{ github.ref_name }}"
+            $env:GITHUB_REF_NAME
           }
           if ($tag -notmatch '^v\d+\.\d+\.\d+$') {
-            throw "Stable releases must run from a version tag such as v2.1.0. Received: $tag"
+            throw "Stable releases must run from a version tag such as v2.2.0. Received: $tag"
           }
 
           "RELEASE_TAG=$tag" >> $env:GITHUB_ENV
           "RELEASE_VERSION=$($tag.Substring(1))" >> $env:GITHUB_ENV
 
+      # Publishing a previously staged draft creates its tag on GitHub and triggers push: tags.
+      # Skip rebuilding when that published release is already live.
+      - name: Check existing release
+        id: release_check
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $existing = gh api "repos/${{ github.repository }}/releases/tags/$env:RELEASE_TAG" 2>$null
+          if ($LASTEXITCODE -eq 0 -and $existing) {
+            $release = $existing | ConvertFrom-Json
+            if (-not $release.draft) {
+              Write-Host "Published release $env:RELEASE_TAG already exists ($($release.html_url)); skipping build and upload."
+              "already_published=true" >> $env:GITHUB_OUTPUT
+              exit 0
+            }
+          }
+          "already_published=false" >> $env:GITHUB_OUTPUT
+          exit 0
+
+      - name: Checkout
+        if: steps.release_check.outputs.already_published != 'true'
+        uses: actions/checkout@v7
+
+      - name: Set up .NET
+        if: steps.release_check.outputs.already_published != 'true'
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '8.0.x'
+
       - name: Publish FitOSC
+        if: steps.release_check.outputs.already_published != 'true'
         run: dotnet publish FitOSC/FitOSC.csproj --configuration Release --runtime win-x64 --self-contained --output ./publish -p:Version=$env:RELEASE_VERSION
 
       - name: Install Velopack CLI
+        if: steps.release_check.outputs.already_published != 'true'
         run: dotnet tool install --global vpk --version 1.2.161
 
       - name: Stamp version on splash
+        if: steps.release_check.outputs.already_published != 'true'
         shell: pwsh
         run: ./installer/New-SplashImage.ps1 -Version $env:RELEASE_VERSION -OutputPath ./splash.png
 
       # The previous release lets vpk build a delta package, so installed apps download only what changed.
       - name: Download previous release
+        if: steps.release_check.outputs.already_published != 'true'
         run: vpk download github --repoUrl https://github.com/${{ github.repository }} --token ${{ secrets.GITHUB_TOKEN }} --outputDir ./releases
 
       - name: Pack installer and update packages
+        if: steps.release_check.outputs.already_published != 'true'
         run: >-
           vpk pack --packId FitOSC --packVersion $env:RELEASE_VERSION --packDir ./publish --mainExe FitOSC.exe
           --packTitle FitOSC --packAuthors Duinrahaic --icon ./FitOSC/Assets/icon.ico
           --splashImage ./splash.png --splashProgressColor "#4caf50" --outputDir ./releases
 
-      - name: Publish GitHub release
+      - name: Stage GitHub draft release
+        if: steps.release_check.outputs.already_published != 'true'
         run: >-
           vpk upload github --repoUrl https://github.com/${{ github.repository }} --token ${{ secrets.GITHUB_TOKEN }}
-          --outputDir ./releases --tag $env:RELEASE_TAG --releaseName "FitOSC $env:RELEASE_VERSION" --publish --merge
+          --outputDir ./releases --tag $env:RELEASE_TAG --targetCommitish ${{ github.sha }}
+          --releaseName "FitOSC $env:RELEASE_VERSION" --merge
