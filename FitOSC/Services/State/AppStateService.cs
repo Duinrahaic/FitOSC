@@ -1,4 +1,5 @@
 ﻿using FitOSC.Models;
+using FitOSC.Services.Configuration;
 using FitOSC.Services.Treadmill;
 
 namespace FitOSC.Services.State;
@@ -6,8 +7,27 @@ namespace FitOSC.Services.State;
 /// <summary>
 /// Global app state service for settings, treadmill telemetry, and state publishing.
 /// </summary>
-public class AppStateService
+public partial class AppStateService
 {
+    public AppStateService(ConfigurationService configService)
+    {
+        // Load the saved walking settings up front, so services never see defaults before the UI renders.
+        var walking = configService.GetConfiguration().WalkingMode;
+        WalkingModeConfig = new WalkingModeConfiguration
+        {
+            MaxSpeed = walking.MaxSpeed,
+            Output = walking.Output,
+            WalkingTrim = walking.DefaultTrim,
+            Steering = walking.Steering,
+            SmoothingFactor = walking.SmoothingFactor,
+            MaxTurnAngle = walking.MaxTurnAngle,
+            UpdateIntervalMs = walking.UpdateIntervalMs,
+            ThumbstickRampSpeed = walking.ThumbstickRampSpeed
+        };
+        if (walking.DefaultMode != WalkingMode.Disabled)
+            PreferredWalkingMode = walking.DefaultMode;
+    }
+
     /// <summary>
     /// Event raised whenever treadmill telemetry is updated.
     /// </summary>
@@ -94,6 +114,8 @@ public class AppStateService
         _cachedAppState.ConnectionStates = InterfaceStatus;
         _cachedAppState.TreadmillConfiguration = LatestConfiguration ?? _cachedAppState.TreadmillConfiguration;
         _cachedAppState.DeviceName = ConnectedDeviceName;
+        _cachedAppState.BluetoothDetail = BluetoothDetail;
+        _cachedAppState.DeviceSignal = DeviceSignal;
 
         // Update nested OpenVR data in-place
         _cachedAppState.OpenVR.Yaw = LatestHeadYaw;
@@ -115,14 +137,14 @@ public class AppStateService
         UpdateCachedAppState();
         return _cachedAppState;
     }
-    
-    
+
+
     // ---- Settings ----
     /// <summary>
     /// Current unit system (Metric/Imperial).
     /// </summary>
     public MeasurementType Units { get; private set; } = MeasurementType.Imperial;
-    
+
     /// <summary>
     /// Latest treadmill telemetry (raw values as parsed from BLE).
     /// </summary>
@@ -136,12 +158,12 @@ public class AppStateService
         LatestData = telemetry;
         NotifyAppStateUpdated();
     }
-    
+
     /// <summary>
     ///  Latest treadmill configuration (e.g., max speed, incline).
     /// </summary>
-    public TreadmillConfiguration? LatestConfiguration { get; private set; } = new TreadmillConfiguration(); 
-    
+    public TreadmillConfiguration? LatestConfiguration { get; private set; } = new TreadmillConfiguration();
+
     /// <summary>
     /// Push new treadmill configuration into app state.
     /// </summary>
@@ -151,17 +173,17 @@ public class AppStateService
         LatestConfiguration = config;
         NotifyAppStateUpdated();
     }
-    
-    
-    
-    
+
+
+
+
     /// <summary>
     /// Latest treadmill state (e.g., Running, Paused, Stopped).
     /// </summary>
     public TreadmillState LatestState { get; private set; } = TreadmillState.Stopped;
 
- 
-    
+
+
     /// <summary>
     /// Push new treadmill state into app state.
     /// </summary>
@@ -178,13 +200,39 @@ public class AppStateService
         { AppInterface.Bluetooth, ConnectionStatus.Disconnected },
         { AppInterface.VR, ConnectionStatus.Disconnected },
         { AppInterface.Pulsoid, ConnectionStatus.Disconnected },
-        { AppInterface.OSC, ConnectionStatus.Disconnected }
+        { AppInterface.OSC, ConnectionStatus.Disconnected },
+        { AppInterface.SteamVRDriver, ConnectionStatus.Disconnected }
     };
 
     public void PublishInterfaceConnectionStatuses(AppInterface appInterface, ConnectionStatus status)
     {
         InterfaceStatus[appInterface] = status;
         NotifyAppStateUpdated(forceImmediate: true); // Connection changes should be immediate
+    }
+
+    /// <summary>
+    /// What the treadmill connection is doing or why it failed, for the user; null when there is nothing to say.
+    /// </summary>
+    public string? BluetoothDetail { get; private set; }
+
+    /// <summary>
+    /// Publishes the treadmill connection status together with its detail.
+    /// </summary>
+    public void PublishBluetoothStatus(ConnectionStatus status, string? detail)
+    {
+        BluetoothDetail = detail;
+        PublishInterfaceConnectionStatuses(AppInterface.Bluetooth, status);
+    }
+
+    /// <summary>The connected treadmill's last heard signal in dBm, or null without a reading.</summary>
+    public int? DeviceSignal { get; private set; }
+
+    public void PublishDeviceSignal(int? dbm)
+    {
+        if (DeviceSignal == dbm)
+            return;
+        DeviceSignal = dbm;
+        NotifyAppStateUpdated();
     }
 
     /// <summary>
@@ -209,19 +257,27 @@ public class AppStateService
     /// <summary>
     /// Walking mode configuration settings
     /// </summary>
-    public WalkingModeConfiguration WalkingModeConfig { get; private set; } = new WalkingModeConfiguration();
+    public WalkingModeConfiguration WalkingModeConfig { get; private set; }
 
     /// <summary>
     /// Set the current walking mode
     /// </summary>
     public void SetWalkingMode(WalkingMode mode)
     {
+        // Switching to another mode supersedes a default saved earlier in the session; reselecting the current one,
+        // as presets and speed steps do, keeps it.
+        if (mode != CurrentWalkingMode)
+            _nextSessionWalkingMode = null;
         CurrentWalkingMode = mode;
         NotifyAppStateUpdated(forceImmediate: true); // User action should be immediate
     }
 
-    private WalkingMode _lastActiveWalkingMode = WalkingMode.Dynamic;
+    /// <summary>The mode walking resumes in. Seeded from the saved default mode, then follows the last mode used or selected.</summary>
+    public WalkingMode PreferredWalkingMode { get; private set; } = WalkingMode.Dynamic;
     private int _lastOverrideIndex = 0;
+
+    /// <summary>A default mode saved while walking, applied once walking stops.</summary>
+    private WalkingMode? _nextSessionWalkingMode;
 
     /// <summary>
     /// Enable auto-walk, restoring the last active mode and override index.
@@ -229,7 +285,7 @@ public class AppStateService
     public void EnableAutoWalk()
     {
         WalkingModeConfig.CurrentOverrideIndex = _lastOverrideIndex;
-        SetWalkingMode(_lastActiveWalkingMode);
+        SetWalkingMode(PreferredWalkingMode);
     }
 
     /// <summary>
@@ -239,7 +295,7 @@ public class AppStateService
     {
         if (CurrentWalkingMode != WalkingMode.Disabled)
         {
-            _lastActiveWalkingMode = CurrentWalkingMode;
+            PreferredWalkingMode = _nextSessionWalkingMode ?? CurrentWalkingMode;
             _lastOverrideIndex = WalkingModeConfig.CurrentOverrideIndex;
         }
         WalkingModeConfig.CurrentOverrideIndex = 0;
@@ -252,9 +308,33 @@ public class AppStateService
     /// </summary>
     public void SetPreferredWalkingMode(WalkingMode mode)
     {
-        _lastActiveWalkingMode = mode;
+        PreferredWalkingMode = mode;
         if (CurrentWalkingMode != WalkingMode.Disabled)
             SetWalkingMode(mode);
+        else
+            NotifyAppStateUpdated(forceImmediate: true);
+    }
+
+    /// <summary>
+    /// Set the mode the next walking session starts in, leaving an active session's mode unchanged.
+    /// </summary>
+    public void SetNextSessionWalkingMode(WalkingMode mode)
+    {
+        if (CurrentWalkingMode == WalkingMode.Disabled)
+            SetPreferredWalkingMode(mode);
+        else
+            _nextSessionWalkingMode = mode;
+    }
+
+    /// <summary>
+    /// Swap the preferred walking mode between Dynamic and Override.
+    /// </summary>
+    public WalkingMode SwapPreferredWalkingMode()
+    {
+        var current = CurrentWalkingMode != WalkingMode.Disabled ? CurrentWalkingMode : PreferredWalkingMode;
+        var mode = current == WalkingMode.Override ? WalkingMode.Dynamic : WalkingMode.Override;
+        SetPreferredWalkingMode(mode);
+        return mode;
     }
 
     /// <summary>
@@ -263,6 +343,24 @@ public class AppStateService
     public void UpdateWalkingModeConfig(WalkingModeConfiguration config)
     {
         WalkingModeConfig = config;
+        NotifyAppStateUpdated();
+    }
+
+    /// <summary>
+    /// Set what steers the walking direction
+    /// </summary>
+    public void SetWalkingSteering(WalkingSteering steering)
+    {
+        WalkingModeConfig.Steering = steering;
+        NotifyAppStateUpdated();
+    }
+
+    /// <summary>
+    /// Switch where walking movement is sent
+    /// </summary>
+    public void SetLocomotionOutput(LocomotionOutput output)
+    {
+        WalkingModeConfig.Output = output;
         NotifyAppStateUpdated();
     }
 
@@ -283,7 +381,7 @@ public class AppStateService
     /// </summary>
     public void AdjustWalkingTrim(float delta)
     {
-        var newTrim = Math.Clamp(WalkingModeConfig.WalkingTrim + delta, 0.0f, 2.0f);
+        var newTrim = Math.Clamp(WalkingModeConfig.WalkingTrim + delta, 0.0f, MaxWalkingTrim);
         WalkingModeConfig.WalkingTrim = newTrim;
         NotifyAppStateUpdated();
     }

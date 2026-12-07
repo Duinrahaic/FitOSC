@@ -99,7 +99,9 @@
 	max-width: 100%;
 	overflow: hidden;
 
-	&-metrics {
+	// Readout across the top: the live session, or the selected past session while idle
+	&-metrics,
+	&-history {
 	  display: flex;
 	  flex-direction: row;
 	  gap: 16px;
@@ -137,6 +139,92 @@
 		}
 	  }
 
+	}
+
+	// Each stat picks what the columns chart; the charted one is underlined
+	&-history {
+	  .treadmill-info-box-item {
+		padding: 0;
+		background: none;
+		border: none;
+		color: $color-text;
+		font: inherit;
+		cursor: pointer;
+
+		.treadmill-info-box-title {
+		  transition: color 0.35s ease;
+		}
+
+		&:hover:not(:disabled) .treadmill-info-box-title,
+		&.active .treadmill-info-box-title {
+		  color: $color-text;
+		}
+
+		&:disabled {
+		  cursor: default;
+		}
+	  }
+
+	  // Slides between stats. Follows the items' space-between layout: 200px each, shrinking together when the
+	  // display is narrower than five of them, the 16px gaps and the 20px side padding.
+	  &-underline {
+		--item-width: min(200px, calc((100% - 104px) / 5));
+
+		position: absolute;
+		bottom: 0;
+		left: calc(20px + var(--slot) * (100% - 40px - var(--item-width)) / 4);
+		width: var(--item-width);
+		height: 2px;
+		background: $color-scene-accent;
+		box-shadow: 0 0 6px $color-scene-accent;
+		transition: left 0.35s cubic-bezier(0.4, 0, 0.2, 1), width 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+	  }
+
+	  // The live readout steps aside while the history shows
+	  &.visible ~ .treadmill-display-metrics {
+		opacity: 0;
+		pointer-events: none;
+	  }
+
+	  // Value above each column and date over time below it, placed by treadmillDisplay.js
+	  &-labels {
+		position: absolute;
+		inset: 0;
+		z-index: 10;
+		overflow: hidden;
+		pointer-events: none;
+		user-select: none;
+		opacity: 0;
+
+		.value,
+		.date {
+		  position: absolute;
+		  color: $color-text-muted;
+		  text-align: center;
+		  white-space: pre;
+
+		  &.hot {
+			color: $color-text;
+		  }
+		}
+
+		.value {
+		  transform: translate(-50%, -100%);
+		  font-size: 15px;
+		  font-weight: 300;
+		  font-variant-numeric: tabular-nums;
+
+		  &.hot {
+			font-size: 24px;
+		  }
+		}
+
+		.date {
+		  transform: translate(-50%, 6px);
+		  font-size: 11px;
+		  line-height: 1.35;
+		}
+	  }
 	}
 
 	&-visual-container {
@@ -229,7 +317,7 @@
 	  width: 50%;
 	  transition: all 0.2s ease;
 
-	  &:disabled {
+	  &[aria-disabled="true"] {
 		border-color: $color-border;
 		color: $color-text-muted;
 		cursor: default;
@@ -414,6 +502,7 @@
 			  gap: 8px;
 			  user-select: none;
 			  
+			  // The lit row glows; the others are dark. Toggling walking fades the glow from one row to the other.
 			  .led{
 				display: flex;
 				flex-direction: row;
@@ -421,59 +510,39 @@
 				align-items: center;
 				justify-content: start;
 				width: 100%;
-				
-				&:not(.led-disabled)
-				{
-				  color: darken($color-success, 20%);
-				  .led-text{
-					color: $color-text-muted;
-				  }
-				  &.active
-				  {
-					
-					.led-indicator{
-					  color: $color-success;
-					  text-shadow:  glow($color-success,0, 4px);
-					  
-					  
-					}
-					
-					.led-text{
-					  color: $color-text;
-					}
-					
-					
-					
-				  }
-				  
+
+				.led-indicator{
+				  color: darken($color-success, 30%);
+				  text-shadow: 0 0 0 transparent, 0 0 0 transparent;
+				  transition: color 0.3s ease, text-shadow 0.3s ease;
 				}
-				
+
+				.led-text{
+				  color: $color-text-muted;
+				  transition: color 0.3s ease;
+				}
+
+				&.active{
+				  .led-indicator{
+					color: $color-success;
+					text-shadow: glow($color-success, 0, 4px);
+				  }
+
+				  .led-text{
+					color: $color-text;
+				  }
+				}
 
 				&.led-disabled{
-				  color: darken($color-error, 20%);
-				  .led-text{
-					color: $color-text-muted;
+				  .led-indicator{
+					color: darken($color-error, 40%);
 				  }
-				  &.active
-				  {
-					
-					.led-indicator{
-					  color: $color-error;
-					  text-shadow:  glow($color-error,0, 4px);
-					  
-					  
-					}
-					
-					.led-text{
-					  color: $color-text;
-					}
-					
-					
-					
+
+				  &.active .led-indicator{
+					color: $color-error;
+					text-shadow: glow($color-error, 0, 4px);
 				  }
 				}
-			
-				
 			  }
 			}
 			
@@ -486,6 +555,7 @@
 			letter-spacing: 4px;
 			font-size: 18px;
 			user-select: none;
+			transition: color 0.3s ease;
 
 			&.disabled {
 			  color: $color-text-muted;
@@ -511,7 +581,7 @@
 
 			$control-border-radius: 8px;
 
-			&:disabled {
+			&[aria-disabled="true"] {
 			  border-color: $color-border;
 			  color: $color-text-muted;
 			  cursor: default;
@@ -552,10 +622,12 @@
 				outline: 2px solid $color-border;
 				padding: 0 4px;
 				border-radius: $control-border-radius;
+				transition: outline-color 0.3s ease;
 				
 				.led-text{
 				  font-size: 30px;
 				  color: $color-border;
+				  transition: color 0.3s ease;
 				}
 				
 				.led-indicator{
@@ -563,6 +635,8 @@
 				  width: 8px;
 				  height: 24px;
 				  border-radius: 4px;
+				  box-shadow: 0 0 0 transparent, 0 0 0 transparent;
+				  transition: background-color 0.3s ease, box-shadow 0.3s ease;
 				}
 				
 				&:not(.led-disabled)
@@ -700,8 +774,20 @@
 	box-sizing: border-box; // Ensures padding/border are included in width calculation
 
 	.icon {
+	  appearance: none;
+	  display: inline-flex;
+	  align-items: center;
+	  justify-content: center;
+	  border: 0;
+	  padding: 0;
+	  background: transparent;
+	  font: inherit;
+	  cursor: pointer;
 	  color: $color-text-muted;
 	  transition: all 0.3s ease;
+
+	  &:focus-visible { outline: 2px solid #64b5f6; outline-offset: 3px; border-radius: 2px; }
+	  &:disabled { cursor: default; }
 	  
 	  &.scanning {
 		animation: pulse 1.5s ease-in-out infinite;
@@ -743,5 +829,39 @@
 		font-size: 18px;
 	  }
 	}
+  }
+}
+
+// This control was just pressed, on screen or from SteamVR. Disabled controls stay unlit.
+.treadmill-interaction {
+  .treadmill-control-row button.control-glow:not([aria-disabled="true"]),
+  .treadmill-controls .treadmill-control-adjuster-container .treadmill-control-adjuster.control-glow:not([aria-disabled="true"]) {
+    border-color: $color-accent;
+    color: $color-accent;
+    filter: drop-shadow(0 0 4px rgba($color-accent, 0.9));
+  }
+
+  .treadmill-controls .treadmill-control-adjuster-container .treadmill-control-adjuster-indicator-row {
+    transition: outline-color 0.2s ease, filter 0.2s ease;
+  }
+
+  .treadmill-controls .treadmill-control-adjuster-container:not(.disabled) > .treadmill-control-adjuster-indicator-row.control-glow {
+    outline-color: $color-accent;
+    filter: drop-shadow(0 0 4px rgba($color-accent, 0.9));
+
+    .treadmill-control-adjuster-indicator-value,
+    .treadmill-control-adjuster-indicator-title,
+    .treadmill-control-adjuster-indicator-led .led .led-text {
+      color: $color-accent;
+    }
+  }
+
+  // A preset box's frame is its light's outline, so the picked preset's glow goes there.
+  .treadmill-controls .treadmill-control-adjuster-container .treadmill-control-adjuster.walking.control-glow:not([aria-disabled="true"]) .led.active {
+    outline-color: $color-accent;
+
+    .led-text {
+      color: $color-accent;
+    }
   }
 }

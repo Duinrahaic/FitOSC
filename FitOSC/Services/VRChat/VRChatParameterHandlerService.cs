@@ -21,7 +21,6 @@ public class VRChatParameterHandlerService : IHostedService, IDisposable
     private const int CommandDebounceMs = 300;
 
     // Speed adjustment increment (in km/h) - matches UI increment of 0.2 mph
-    private const decimal SpeedIncrementKmh = 0.2m * 1.609344m; // 0.2 mph = 0.321869 km/h
 
     // Hold-repeat state — tracks cancellation tokens for buttons held down
     private readonly Dictionary<string, CancellationTokenSource> _heldButtons = new();
@@ -200,10 +199,7 @@ public class VRChatParameterHandlerService : IHostedService, IDisposable
         if (value is bool boolValue)
         {
             if (boolValue) StartHoldRepeat("SpeedUp", () =>
-            {
-                var current = _appStateService.LatestData?.GetTelemetryValue(TreadmillTelemetryProperty.InstantaneousSpeed)?.Value ?? 0m;
-                _ = _treadmillManager.SetSpeedAsync(current + SpeedIncrementKmh);
-            }, _serviceCancellation);
+                _ = _treadmillManager.StepSpeedAsync(up: true), _serviceCancellation);
             else StopHoldRepeat("SpeedUp");
         }
     }
@@ -213,10 +209,7 @@ public class VRChatParameterHandlerService : IHostedService, IDisposable
         if (value is bool boolValue)
         {
             if (boolValue) StartHoldRepeat("SlowDown", () =>
-            {
-                var current = _appStateService.LatestData?.GetTelemetryValue(TreadmillTelemetryProperty.InstantaneousSpeed)?.Value ?? 0m;
-                _ = _treadmillManager.SetSpeedAsync(Math.Max(0m, current - SpeedIncrementKmh));
-            }, _serviceCancellation);
+                _ = _treadmillManager.StepSpeedAsync(up: false), _serviceCancellation);
             else StopHoldRepeat("SlowDown");
         }
     }
@@ -226,12 +219,7 @@ public class VRChatParameterHandlerService : IHostedService, IDisposable
         if (value is bool boolValue)
         {
             if (boolValue) StartHoldRepeat("InclineUp", () =>
-            {
-                var config = _appStateService.LatestConfiguration;
-                if (config == null) return;
-                var current = _appStateService.LatestData?.GetTelemetryValue(TreadmillTelemetryProperty.Incline)?.Value ?? 0m;
-                _ = _treadmillManager.SetInclineAsync(Math.Clamp(current + config.InclineIncrement, config.MinIncline, config.MaxIncline));
-            }, _serviceCancellation);
+                _ = _treadmillManager.StepInclineAsync(up: true), _serviceCancellation);
             else StopHoldRepeat("InclineUp");
         }
     }
@@ -241,12 +229,7 @@ public class VRChatParameterHandlerService : IHostedService, IDisposable
         if (value is bool boolValue)
         {
             if (boolValue) StartHoldRepeat("InclineDown", () =>
-            {
-                var config = _appStateService.LatestConfiguration;
-                if (config == null) return;
-                var current = _appStateService.LatestData?.GetTelemetryValue(TreadmillTelemetryProperty.Incline)?.Value ?? 0m;
-                _ = _treadmillManager.SetInclineAsync(Math.Clamp(current - config.InclineIncrement, config.MinIncline, config.MaxIncline));
-            }, _serviceCancellation);
+                _ = _treadmillManager.StepInclineAsync(up: false), _serviceCancellation);
             else StopHoldRepeat("InclineDown");
         }
     }
