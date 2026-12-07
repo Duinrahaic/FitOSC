@@ -9,8 +9,10 @@
 
 [Key Features](#key-features) •
 [Pre-Requisites](#pre-requisites) •
+[Install](#install) •
 [Documentation](#documentation) •
 [Contact & Support](#contact--support) •
+[About Me](#about-me) •
 [Other Projects](#other-projects) •
 [Mentions](#mentions) •
 [License](#license)
@@ -22,17 +24,18 @@
 
 ## Key Features
 
-<ul style="font-size: 16px;">
-  <li>📶 <strong>FTMS Connectivity</strong> - Connects to BLE-enabled treadmills using the Fitness Machine Service protocol.</li>
-  <li>🎮 <strong>Walk In-Game</strong> - Control your movement in-game directly from your treadmill, syncing movement in real-time.</li>
-  <li>🔍 <strong>OSC Query Support</strong> - Automatically discovers and connects to VRChat via OSC Query with no manual setup required.</li>
-  <li>❤️ <strong>Integration Support</strong> - Integrates with Pulsoid for real-time heart rate data during workouts.</li>
-</ul>
+- 📶 **Treadmill Support** - Connects to Bluetooth treadmills over FTMS, with dedicated drivers for KingSmith WalkingPad, ES Linker, UREVO, and Sperax.
+- 📡 **Bluetooth Your Way** - Connect through the PC's Bluetooth adapter or an ESPHome Bluetooth proxy on your network.
+- 🎮 **Walk In-Game** - Your treadmill moves you in-game in real time, through VRChat OSC or the bundled SteamVR driver.
+- 🕹️ **Controller Bindings** - Default SteamVR bindings for walking and treadmill control on Steam Frame, Valve Index, Quest, Vive, Pico, WMR, and PS VR2 controllers.
+- 🔍 **OSC Query Support** - Automatically discovers and connects to VRChat via OSC Query with no manual setup required.
+- ❤️ **Integration Support** - Integrates with Pulsoid for real-time heart rate data during workouts.
+- 🔄 **Automatic Updates** - Installs once and keeps itself up to date.
 
 ## Pre-Requisites
 
-- A treadmill with Bluetooth and [FTMS](https://www.bluetooth.com/specifications/specs/fitness-machine-service-1-0/) support.
-- [VRChat](https://vrchat.com/home/download) with OSC enabled.
+- A Bluetooth treadmill with [FTMS](https://www.bluetooth.com/specifications/specs/fitness-machine-service-1-0/) support or one of the brands listed above.
+- [VRChat](https://vrchat.com/home/download) with OSC enabled, or SteamVR for the SteamVR walking mode.
 - Windows 10 (v1903) or later operating system.
 - Either a compatible BLE adapter on the PC ([recommended adapter](https://www.amazon.com/TP-Link-Bluetooth-Receiver-Controller-UB500/dp/B09DMP6T22)) or an ESPHome Bluetooth proxy on the same local network.
 
@@ -55,6 +58,10 @@ For additional support, please consider joining my Discord server [here](https:/
 [![Bluesky](https://img.shields.io/badge/Bluesky-00A0DC?style=flat-square&logo=bluesky&logoColor=white)](https://bsky.app/profile/duinrahaic.app)
 [![GitHub](https://img.shields.io/badge/GitHub-181717?style=flat-square&logo=github&logoColor=white)](https://github.com/Duinrahaic)
 
+## About Me
+
+I'm a self-taught developer and community organizer working primarily around VRChat. My friends, communities, and supporters drive me to work harder and to never stop making.
+
 ## Other Projects
 
 - [VRCDollyManager](https://github.com/Duinrahaic/VRCDollyManager) - A Dolly Manager for VRChat.
@@ -64,17 +71,18 @@ For additional support, please consider joining my Discord server [here](https:/
 
 FitOSC is built on the shoulders of these open-source libraries:
 
-- [Avalonia](https://github.com/AvaloniaUI/Avalonia) - Cross-platform UI framework for .NET. 
-- [InTheHand.BluetoothLE](https://github.com/inthehand/32feet) - Bluetooth LE library for .NET. 
+- [Avalonia](https://github.com/AvaloniaUI/Avalonia) - Cross-platform UI framework for .NET.
 - [LucHeart.CoreOSC](https://github.com/LucHeart/CoreOSC-UTF8-ASYNC) - OSC protocol implementation for .NET.
 - [OscQueryLibrary](https://github.com/Natsumi-sama/OscQueryLibrary) - OSCQuery auto-negotiation library for VRChat.
-- [NAudio](https://github.com/naudio/NAudio) - Audio and MIDI library for .NET. 
-- [Blazored.LocalStorage](https://github.com/Blazored/LocalStorage) - Local storage access for Blazor applications.
+- [NAudio](https://github.com/naudio/NAudio) - Audio and MIDI library for .NET.
+- [Noise.NET](https://github.com/Metalnem/noise) - Noise Protocol implementation for encrypted ESPHome connections.
+- [libsodium](https://github.com/jedisct1/libsodium) - Cryptography library.
+- [Protocol Buffers](https://github.com/protocolbuffers/protobuf) - Message serialization for the ESPHome native API.
+- [Velopack](https://github.com/velopack/velopack) - Installer and automatic updates.
 - [Three.js](https://github.com/mrdoob/three.js) - JavaScript 3D library.
-- [Lucide Icons](https://github.com/lucide-icons/lucide) - Open-source icon toolkit. 
-- [Font Awesome](https://github.com/FortAwesome/Font-Awesome) - Icon toolkit. 
-- [Serilog](https://github.com/serilog/serilog) - Structured logging for .NET. 
-- [OpenVR SDK](https://github.com/ValveSoftware/openvr) - Valve's VR hardware access SDK. 
+- [Font Awesome](https://github.com/FortAwesome/Font-Awesome) - Icon toolkit.
+- [Serilog](https://github.com/serilog/serilog) - Structured logging for .NET.
+- [OpenVR SDK](https://github.com/ValveSoftware/openvr) - Valve's VR hardware access SDK.
 
 ## License
 
