@@ -26,7 +26,7 @@ public sealed class DiagnosticsException(DiagnosticsFailure failure, string mess
 }
 
 /// <summary>
-/// Zips FitOSC's logs, settings, walk history and system details with personal details removed, and sends the zip to
+/// Zips FitOSC's latest log, settings, walk history and system details with personal details removed, and sends the zip to
 /// the developer's diagnostics endpoint, which returns a short code and deletes the bundle after 48 hours.
 /// </summary>
 public sealed class DiagnosticsService(ILogger<DiagnosticsService> logger, ConfigurationService configService, UpdateService updateService)
@@ -93,8 +93,8 @@ public sealed class DiagnosticsService(ILogger<DiagnosticsService> logger, Confi
         Environment.GetEnvironmentVariable(BaseUrlVariable) is { Length: > 0 } url ? url.TrimEnd('/') + "/" : DefaultBaseUrl + "/";
 
     /// <summary>
-    /// Builds the zip. The newest logs matter most, so when the bundle is over the upload limit the oldest logs are
-    /// left out until it fits.
+    /// Builds the zip with the newest log. Its latest lines matter most, so when the bundle is over the upload limit
+    /// the log's older half is cut until it fits.
     /// </summary>
     private byte[] CreateBundle()
     {
@@ -113,23 +113,25 @@ public sealed class DiagnosticsService(ILogger<DiagnosticsService> logger, Confi
         if (File.Exists(historyPath))
             files.Add(("history.json", scrubber.ScrubText(ReadShared(historyPath))));
 
-        // Newest first; the log being written today is read while Serilog still holds it open.
+        // The log being written today is read while Serilog still holds it open.
         var logFolder = Path.Combine(DataFolder, "logs");
-        List<string> logs = Directory.Exists(logFolder)
-            ? Directory.GetFiles(logFolder, "fitosc-*.log").OrderByDescending(Path.GetFileName, StringComparer.Ordinal).ToList()
-            : [];
-        files.AddRange(logs.Select(path => ($"logs/{Path.GetFileName(path)}", scrubber.ScrubText(ReadShared(path)))));
+        var logPath = Directory.Exists(logFolder)
+            ? Directory.GetFiles(logFolder, "fitosc-*.log").MaxBy(Path.GetFileName, StringComparer.Ordinal)
+            : null;
+        if (logPath is null)
+            return Zip(files);
 
-        var fixedCount = files.Count - logs.Count;
+        var logName = $"logs/{Path.GetFileName(logPath)}";
+        var log = scrubber.ScrubText(ReadShared(logPath));
         while (true)
         {
-            var zip = Zip(files);
+            var zip = Zip([.. files, (logName, log)]);
             if (zip.Length <= MaxBundleBytes)
                 return zip;
-            if (files.Count == fixedCount)
-                throw new DiagnosticsException(DiagnosticsFailure.Failed, $"The diagnostics bundle is {zip.Length} bytes even without logs.");
-            logger.LogInformation("Leaving {Log} out of the diagnostics bundle to fit the upload limit", files[^1].Name);
-            files.RemoveAt(files.Count - 1);
+            if (log.Length == 0)
+                throw new DiagnosticsException(DiagnosticsFailure.Failed, $"The diagnostics bundle is {zip.Length} bytes even without the log.");
+            logger.LogInformation("Cutting the older half of {Log} to fit the diagnostics upload limit", logName);
+            log = log[((log.Length + 1) / 2)..];
         }
     }
 
