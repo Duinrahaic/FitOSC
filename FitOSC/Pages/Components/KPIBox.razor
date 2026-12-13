@@ -46,13 +46,15 @@
     
     protected override void OnInitialized()
     {
-        AppStateOnAppStateUpdated(AppState.GetCurrentAppStateInfo());
+        UpdateDisplay();
         AppState.AppStateUpdated += AppStateOnAppStateUpdated;
     }
 
-    private void AppStateOnAppStateUpdated(AppStateInfo stateInfo)
+    private void AppStateOnAppStateUpdated(AppStateInfo _) => InvokeAsync(UpdateDisplay);
+
+    private void UpdateDisplay()
     {
-        stateInfo.TreadmillTelemetry.Values.TryGetValue(Property, out var data);
+        var data = AppState.LatestData?.GetTelemetryValue(Property);
         if (data is null)
         {
             if (!_enabled) return;
@@ -60,7 +62,7 @@
         }
         else
         {
-            var units = stateInfo.UserMeasurementType;
+            var units = AppState.Units;
             var unit = units == MeasurementType.Metric || string.IsNullOrEmpty(data.ImperialUnit) ? data.MetricUnit : data.ImperialUnit;
             if (_enabled == data.Enabled && _rawValue == data.Value && _units == units && _unit == unit)
                 return;
@@ -73,7 +75,7 @@
             if (Property == TreadmillTelemetryProperty.InstantaneousPace)
                 _duration = TimeSpan.FromSeconds((double)_value);
         }
-        InvokeAsync(StateHasChanged);
+        StateHasChanged();
     }
     
     public void Dispose()
