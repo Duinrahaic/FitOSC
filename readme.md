@@ -79,6 +79,7 @@ FitOSC is built on the shoulders of these open-source libraries:
 - [libsodium](https://github.com/jedisct1/libsodium) - Cryptography library.
 - [Protocol Buffers](https://github.com/protocolbuffers/protobuf) - Message serialization for the ESPHome native API.
 - [Velopack](https://github.com/velopack/velopack) - Installer and automatic updates.
+- [Three.js](https://github.com/mrdoob/three.js) - JavaScript 3D library.
 - [Font Awesome](https://github.com/FortAwesome/Font-Awesome) - Icon toolkit.
 - [Serilog](https://github.com/serilog/serilog) - Structured logging for .NET.
 - [OpenVR SDK](https://github.com/ValveSoftware/openvr) - Valve's VR hardware access SDK.

@@ -59,35 +59,40 @@
     {
         if (!firstRender) return;
 
-        await JSRuntime.InvokeVoidAsync("TreadmillDisplay.initialize", "display");
-        if (_disposed) return;
-        _initialized = true;
+        _initialized = await JSRuntime.InvokeAsync<bool>("TreadmillDisplay.initialize", "display");
+        if (_disposed)
+        {
+            await DisposeSceneAsync();
+            return;
+        }
         AppStateService.AppStateUpdated += HandleAppStateUpdated;
-        await UpdateDisplay(AppStateService.GetCurrentAppStateInfo());
+        await UpdateDisplay();
     }
 
-    // AppState already throttles telemetry. The canvas interpolates between changes.
-    private void HandleAppStateUpdated(AppStateInfo data) => _ = InvokeAsync(() => UpdateDisplay(data));
+    // AppState throttles telemetry. Three.js interpolates between changes on its own frame clock.
+    private void HandleAppStateUpdated(AppStateInfo _) => InvokeAsync(UpdateDisplay);
 
-    private async Task UpdateDisplay(AppStateInfo data)
+    private async Task UpdateDisplay()
     {
-        if (!_initialized) return;
+        if (_disposed) return;
 
-        var walking = data.Walking;
-        if (_isManualOverride != walking.IsManualOverride)
+        if (_isManualOverride != AppStateService.IsManualOverrideActive)
         {
-            _isManualOverride = walking.IsManualOverride;
+            _isManualOverride = AppStateService.IsManualOverrideActive;
             StateHasChanged();
         }
 
-        var enabled = walking.Mode != WalkingMode.Disabled;
-        if (_sentWalkingState && enabled == _walking && Math.Abs(walking.Velocity - _speed) <= 0.001f
-            && Math.Abs(walking.Horizontal - _horizontal) <= 0.001f)
+        if (!_initialized) return;
+        var enabled = AppStateService.CurrentWalkingMode != WalkingMode.Disabled;
+        var speed = AppStateService.LatestWalkingVelocity;
+        var horizontal = AppStateService.LatestWalkingHorizontal;
+        if (_sentWalkingState && enabled == _walking && Math.Abs(speed - _speed) <= 0.001f
+            && Math.Abs(horizontal - _horizontal) <= 0.001f)
             return;
 
         _walking = enabled;
-        _speed = walking.Velocity;
-        _horizontal = walking.Horizontal;
+        _speed = speed;
+        _horizontal = horizontal;
         _sentWalkingState = true;
         try
         {
@@ -105,6 +110,11 @@
         _disposed = true;
         AppStateService.AppStateUpdated -= HandleAppStateUpdated;
         OnboardingService.OnShowOnboarding -= HandleShowOnboarding;
+        await DisposeSceneAsync();
+    }
+
+    private async ValueTask DisposeSceneAsync()
+    {
         if (!_initialized) return;
 
         _initialized = false;

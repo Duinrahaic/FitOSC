@@ -35,16 +35,12 @@
 
     private const int SessionWindow = 10;
 
-    // The stats take turns on the columns; hovering the display holds the current one
-    private static readonly TimeSpan RotateInterval = TimeSpan.FromSeconds(10);
-
     private List<TreadmillSession> _sessions = new(); // visible window, oldest first
     private Guid? _selectedId; // null = the latest session
     private HistoryStat _stat = HistoryStat.Distance;
     private bool _idle; // connected, belt stopped, not running or paused, and walking off
-    private bool _hovered;
+    private bool _historyShown;
     private MeasurementType _units;
-    private Timer? _rotateTimer;
     private DotNetObjectReference<SessionHistory>? _callbacks;
 
     private bool Visible => _sessions.Count > 0 && _idle;
@@ -60,7 +56,6 @@
 
         AppStateService.AppStateUpdated += HandleAppStateUpdated;
         HistoryService.SessionHistoryUpdated += HandleSessionHistoryUpdated;
-        _rotateTimer = new Timer(_ => InvokeAsync(Rotate), null, RotateInterval, RotateInterval);
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -71,6 +66,8 @@
             await JS.InvokeVoidAsync("TreadmillDisplay.setHistoryCallbacks", _callbacks);
         }
 
+        if (!Visible && !_historyShown) return;
+        _historyShown = Visible;
         var selected = Selected();
         await JS.InvokeVoidAsync("TreadmillDisplay.setHistory", Columns(_sessions), selected is null ? -1 : _sessions.IndexOf(selected), Visible);
     }
@@ -98,23 +95,12 @@
         }
     });
 
+    private void PickStat(HistoryStat stat) => _stat = stat;
+
     [JSInvokable]
-    public Task SetHovered(bool hovered) => InvokeAsync(() =>
+    public Task Rotate() => InvokeAsync(() =>
     {
-        _hovered = hovered;
-        if (!hovered)
-            RestartRotation();
-    });
-
-    private void PickStat(HistoryStat stat)
-    {
-        _stat = stat;
-        RestartRotation();
-    }
-
-    private void Rotate()
-    {
-        if (!Visible || _hovered)
+        if (!Visible)
             return;
 
         // Skip stats no session in the row has, like heart rate without a monitor
@@ -127,9 +113,7 @@
 
         _stat = next;
         StateHasChanged();
-    }
-
-    private void RestartRotation() => _rotateTimer?.Change(RotateInterval, RotateInterval);
+    });
 
     private bool IsCharted(HistoryStat stat) => _sessions.Any(s => StatValue(stat, s) > 0);
 
@@ -193,7 +177,6 @@
         {
             // Each showing starts on the latest session
             _selectedId = null;
-            RestartRotation();
         }
         _idle = idle;
         _units = data.UserMeasurementType;
@@ -221,7 +204,6 @@
 
     public async ValueTask DisposeAsync()
     {
-        _rotateTimer?.Dispose();
         AppStateService.AppStateUpdated -= HandleAppStateUpdated;
         HistoryService.SessionHistoryUpdated -= HandleSessionHistoryUpdated;
 
