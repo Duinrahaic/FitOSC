@@ -12,6 +12,10 @@ internal static class App
 {
     public static bool DisableVR { get; private set; }
 
+    // Start, close and crash lines mark where each run begins and how it ended; a log that stops without a closing
+    // line was ended from outside, such as by End task or a power loss.
+    private static Serilog.ILogger Lifetime => Log.ForContext(typeof(App));
+
     public static void Run(string[] args)
     {
         DisableVR = args.Contains("--no-vr", StringComparer.OrdinalIgnoreCase);
@@ -28,6 +32,7 @@ internal static class App
             builder.Services.RegisterServices();
             builder.RootComponents.Add<Main>("#app");
             var app = builder.Build();
+            StartLifetimeLogging(app.Services, args);
             var user = app.Services.GetRequiredService<ConfigurationService>().GetConfiguration().User;
             var window = app.MainWindow;
             window.SetTitle("FitOSC")
@@ -50,6 +55,7 @@ internal static class App
                         await service.StartAsync(CancellationToken.None);
                 }).GetAwaiter().GetResult();
                 Environment.ExitCode = app.Run();
+                Lifetime.Information("FitOSC is closing");
             }
             finally
             {
@@ -58,7 +64,7 @@ internal static class App
         }
         catch (Exception ex)
         {
-            Log.Fatal(ex, "FitOSC failed");
+            Lifetime.Fatal(ex, "FitOSC failed");
             Console.Error.WriteLine(ex);
             WindowsWindow.ShowError(ex.ToString());
             Environment.ExitCode = 1;
@@ -70,6 +76,20 @@ internal static class App
 
         // Native VR polling and the host live for the process lifetime. Keep shutdown bounded.
         Environment.Exit(Environment.ExitCode);
+    }
+
+    private static void StartLifetimeLogging(IServiceProvider services, string[] args)
+    {
+        var updates = services.GetRequiredService<UpdateService>();
+        Lifetime.Information("FitOSC {Version} ({Channel} channel) starting as process {ProcessId} with arguments {Arguments}",
+            updates.CurrentVersion, updates.InstalledChannel.ToString(), Environment.ProcessId, args);
+
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+        {
+            Lifetime.Fatal(e.ExceptionObject as Exception, "FitOSC crashed");
+            Log.CloseAndFlush();
+        };
+        TaskScheduler.UnobservedTaskException += (_, e) => Lifetime.Error(e.Exception, "A background task failed unobserved");
     }
 
     private static void Disconnect(IServiceProvider services)
