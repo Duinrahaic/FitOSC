@@ -42,6 +42,7 @@
     private decimal _value = 0m;
     private string _valueFormat = "F2";
     private bool _imperial;
+    private (bool Enabled, string Unit, decimal Value) _lastDisplay;
     private TreadmillTelemetryValue? _data;
     private TreadmillConfiguration? _configuration;
     private ControlGlow _glow = null!;
@@ -91,7 +92,10 @@
             // Feature not supported by treadmill
             _data = null;
         }
-         InvokeAsync(StateHasChanged);
+        var display = (_enabled, _unit, DisplayValue());
+        if (_lastDisplay == display) return;
+        _lastDisplay = display;
+        InvokeAsync(StateHasChanged);
     }
     
     // A press shows its target at once instead of waiting for the treadmill to report the change.

@@ -15,10 +15,13 @@
     // later presses if loading fails.
     private void OnControlPressed(RemoteControl control, bool acts) => _ = InvokeAsync(async () =>
     {
+        var volume = ConfigService.GetConfiguration().User.FeedbackVolume;
+        if (volume == 0) return;
+
         try
         {
             _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/interactionSounds.js");
-            await _module.InvokeVoidAsync(acts ? "beepHigh" : "beepLow", ConfigService.GetConfiguration().User.FeedbackVolume / 100.0);
+            await _module.InvokeVoidAsync(acts ? "beepHigh" : "beepLow", volume / 100.0);
         }
         catch (Exception ex) when (ex is JSException or JSDisconnectedException)
         {

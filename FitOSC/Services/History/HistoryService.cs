@@ -75,13 +75,13 @@ public class HistoryService : IHostedService
     }
 
     /// <summary>
-    /// Get all saved sessions, newest first. Loads from disk on each call.
+    /// Get the latest sessions in chart order, oldest on the left.
     /// </summary>
-    public List<TreadmillSession> GetSessions()
+    public List<TreadmillSession> GetRecentSessions(int count)
     {
         try
         {
-            return LoadSessionsFromDisk().OrderByDescending(s => s.StartTime).ToList();
+            return LoadSessionsFromDisk().OrderByDescending(s => s.StartTime).Take(count).Reverse().ToList();
         }
         catch (Exception ex)
         {
@@ -302,9 +302,10 @@ public class HistoryService : IHostedService
             return new List<TreadmillSession>();
 
         // Earlier versions could write null entries into the array
-        var json = File.ReadAllText(_historyFilePath);
-        return JsonSerializer.Deserialize<List<TreadmillSession?>>(json)?.OfType<TreadmillSession>().ToList()
-               ?? new List<TreadmillSession>();
+        using var file = File.OpenRead(_historyFilePath);
+        var sessions = JsonSerializer.Deserialize<List<TreadmillSession>>(file) ?? new();
+        sessions.RemoveAll(session => session is null);
+        return sessions;
     }
 
     /// <summary>

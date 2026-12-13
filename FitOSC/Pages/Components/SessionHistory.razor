@@ -10,7 +10,7 @@
 @implements IAsyncDisposable
 
 @{
-    var selected = Selected(Window());
+    var selected = Selected();
 }
 
 @* Takes the live readout's place while the belt is idle, showing the selected session *@
@@ -38,7 +38,7 @@
     // The stats take turns on the columns; hovering the display holds the current one
     private static readonly TimeSpan RotateInterval = TimeSpan.FromSeconds(10);
 
-    private List<TreadmillSession> _sessions = new(); // newest first
+    private List<TreadmillSession> _sessions = new(); // visible window, oldest first
     private Guid? _selectedId; // null = the latest session
     private HistoryStat _stat = HistoryStat.Distance;
     private bool _idle; // connected, belt stopped, not running or paused, and walking off
@@ -50,15 +50,12 @@
     private bool Visible => _sessions.Count > 0 && _idle;
     private bool IsMetric => _units == MeasurementType.Metric;
 
-    // Oldest on the left, latest on the right
-    private List<TreadmillSession> Window() => _sessions.Take(SessionWindow).Reverse().ToList();
-
-    private TreadmillSession? Selected(List<TreadmillSession> window) =>
-        window.FirstOrDefault(s => s.Id == _selectedId) ?? window.LastOrDefault();
+    private TreadmillSession? Selected() =>
+        _sessions.FirstOrDefault(s => s.Id == _selectedId) ?? _sessions.LastOrDefault();
 
     protected override void OnInitialized()
     {
-        _sessions = HistoryService.GetSessions();
+        _sessions = HistoryService.GetRecentSessions(SessionWindow);
         ApplyAppState(AppStateService.GetCurrentAppStateInfo());
 
         AppStateService.AppStateUpdated += HandleAppStateUpdated;
@@ -74,9 +71,8 @@
             await JS.InvokeVoidAsync("TreadmillDisplay.setHistoryCallbacks", _callbacks);
         }
 
-        var window = Window();
-        var selected = Selected(window);
-        await JS.InvokeVoidAsync("TreadmillDisplay.setHistory", Columns(window), selected is null ? -1 : window.IndexOf(selected), Visible);
+        var selected = Selected();
+        await JS.InvokeVoidAsync("TreadmillDisplay.setHistory", Columns(_sessions), selected is null ? -1 : _sessions.IndexOf(selected), Visible);
     }
 
     private List<HistoryColumn> Columns(List<TreadmillSession> window)
@@ -95,10 +91,9 @@
     public Task SelectSession(int index) => InvokeAsync(() =>
     {
         // The row can change under the pointer when a session is saved
-        var window = Window();
-        if (index < window.Count)
+        if (index >= 0 && index < _sessions.Count)
         {
-            _selectedId = window[index].Id;
+            _selectedId = _sessions[index].Id;
             StateHasChanged();
         }
     });
@@ -136,7 +131,7 @@
 
     private void RestartRotation() => _rotateTimer?.Change(RotateInterval, RotateInterval);
 
-    private bool IsCharted(HistoryStat stat) => Window().Any(s => StatValue(stat, s) > 0);
+    private bool IsCharted(HistoryStat stat) => _sessions.Any(s => StatValue(stat, s) > 0);
 
     // Column heights; pace is charted by speed, so faster walks stand taller
     private static decimal? StatValue(HistoryStat stat, TreadmillSession session) => stat switch
@@ -216,7 +211,7 @@
 
     private void HandleSessionHistoryUpdated(object? sender, EventArgs e)
     {
-        var sessions = HistoryService.GetSessions();
+        var sessions = HistoryService.GetRecentSessions(SessionWindow);
         InvokeAsync(() =>
         {
             _sessions = sessions;

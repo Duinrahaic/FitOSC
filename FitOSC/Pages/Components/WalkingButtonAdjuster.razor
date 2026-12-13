@@ -136,11 +136,9 @@
     {
         get
         {
-            if (WalkingMode.Disabled == AppState.GetCurrentAppStateInfo().Walking.Mode) return 0;
-            
-            
-            var currentSpeed = AppState.GetCurrentAppStateInfo().TreadmillTelemetry.GetTelemetryValue(TreadmillTelemetryProperty.InstantaneousSpeed)?.Value ?? 0;
-            var maxSpeed = AppState.GetCurrentAppStateInfo().Walking?.Config.MaxSpeed ?? 0;
+            if (CurrentMode == WalkingMode.Disabled) return 0;
+            var currentSpeed = AppState.LatestData?.GetTelemetryValue(TreadmillTelemetryProperty.InstantaneousSpeed)?.Value ?? 0;
+            var maxSpeed = Config.MaxSpeed;
 
             if (maxSpeed == 0)
                 return 100.0; // Mask covers everything when no speed data
@@ -164,8 +162,13 @@
         AppState.AppStateUpdated += HandleAppStateUpdated;
     }
 
+    private (WalkingMode Mode, WalkingMode Selected, int Preset, float Trim, double Position) _lastDisplay;
+
     private void HandleAppStateUpdated(AppStateInfo state)
     {
+        var display = (CurrentMode, SelectedMode, Config.CurrentOverrideIndex, Config.WalkingTrim, MaskPosition);
+        if (_lastDisplay == display) return;
+        _lastDisplay = display;
         InvokeAsync(StateHasChanged);
     }
 

@@ -153,6 +153,8 @@
     // Plays the beep at the chosen volume once the slider settles.
     private async Task PreviewFeedbackVolume()
     {
+        if (Draft.FeedbackVolume == 0) return;
+
         try
         {
             _sounds ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/interactionSounds.js");
