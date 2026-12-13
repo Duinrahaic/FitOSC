@@ -200,8 +200,6 @@
 
   .err { margin: 2px 0 0; color: var(--settings-error); font-size: 12px; }
   .err.spaced { margin-top: 10px; }
-  .diagnostics-err { margin: 0; padding-bottom: 10px; }
-  .diagnostics-code { display: block; font: 600 24px ui-monospace, Consolas, monospace; letter-spacing: 4px; user-select: all; }
   .note { margin: 0; color: var(--settings-muted); font-size: 12.5px; }
   .note.spaced { padding-top: 8px; }
   .note.console { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; margin-left: auto; }
@@ -423,6 +421,65 @@
     .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   }
 
+  // Diagnostics: a card per connection, its icon lit as in the status bar, its values shown on demand
+  .diag-card { margin-top: 8px; background: var(--settings-group); border-radius: 8px; }
+  .diagnostics-head + .diag-card { margin-top: 12px; }
+
+  .diag-sum {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 12px 14px;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    background: none;
+    border: 0;
+    border-radius: 8px;
+    cursor: pointer;
+
+    &:focus-visible { outline: none; box-shadow: var(--settings-focus); }
+    small { margin-top: 2px; }
+    .device-icon { font-size: 17px; }
+  }
+
+  .diag-chev { flex: none; width: 12px; color: var(--settings-faint); font-size: 10px; }
+
+  .diag-icon {
+    &.bt { @include statusIcon($bluetooth-color); }
+    &.osc { @include statusIcon($wifi-color); }
+    &.vr { @include statusIcon($vr-color); }
+
+    &.walk {
+      @include iconGlow($color-success);
+      &.disabled-mode { color: $color-error; text-shadow: glow($color-error, 0, 4px); }
+    }
+  }
+
+  .diag-detail {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    column-gap: 24px;
+    padding: 4px 14px 8px 62px;
+    border-top: 1px solid var(--settings-line);
+  }
+
+  .diag-send {
+    margin-top: 14px;
+    padding: 14px;
+    background: var(--settings-group);
+    border-radius: 8px;
+
+    > .note { margin-top: 8px; }
+  }
+
+  .diag-send-top { display: flex; align-items: center; gap: 12px; }
+  .diag-send-top > .lab { font-weight: 600; }
+  .diagnostics-code { font: 600 20px ui-monospace, Consolas, monospace; letter-spacing: 3px; user-select: all; }
+  .diagnostics-err { margin: 8px 0 0; }
+
   // Diagnostics values
   dl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto); column-gap: 12px; margin: 0; }
   dt, dd { margin: 0; padding: 7px 0; font-size: 13px; }
@@ -541,6 +598,7 @@
     .pair, .bt-connection-pair, .about-links { grid-template-columns: minmax(0, 1fr); }
     .about-id { grid-template-columns: auto minmax(0, 1fr); }
     .about-id .settings-btn { grid-column: 1 / -1; }
+    .diag-detail { grid-template-columns: minmax(0, 1fr); padding-left: 14px; }
   }
 
   @media (max-width: 400px) {

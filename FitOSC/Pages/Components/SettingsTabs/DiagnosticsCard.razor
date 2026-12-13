@@ -1,0 +1,28 @@
+@* One connection on the Diagnostics page: its status icon, name and state, with its values shown on demand. *@
+<div class="diag-card">
+    <button type="button" class="diag-sum" aria-expanded="@(_open ? "true" : "false")" @onclick="() => _open = !_open">
+        <span class="device-icon"><i class="diag-icon @IconClass" aria-hidden="true"></i></span>
+        <span class="lab">
+            <span class="device-title"><span class="device-name">@Title</span>@TitleExtra</span>
+            <small>@Status</small>
+        </span>
+        <i class="fa-solid @(_open ? "fa-chevron-down" : "fa-chevron-right") diag-chev" aria-hidden="true"></i>
+    </button>
+    @if (_open)
+    {
+        <div class="diag-detail">@ChildContent</div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+
+    /// <summary>The icon's Font Awesome classes plus its color and state classes (see .diag-icon).</summary>
+    [Parameter, EditorRequired] public string IconClass { get; set; } = string.Empty;
+
+    [Parameter, EditorRequired] public string Status { get; set; } = string.Empty;
+    [Parameter] public RenderFragment? TitleExtra { get; set; }
+    [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = default!;
+
+    private bool _open;
+}

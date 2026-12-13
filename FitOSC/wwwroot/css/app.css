@@ -975,13 +975,6 @@ html .app main {
 .treadmill-interaction .treadmill-utility-bar .icon:disabled {
   cursor: default;
 }
-.treadmill-interaction .treadmill-utility-bar .icon.scanning {
-  animation: pulse 1.5s ease-in-out infinite;
-}
-.treadmill-interaction .treadmill-utility-bar .icon.error {
-  color: #f44336 !important;
-  text-shadow: 0 0 0 #f44336, 0 0 4px #f44336;
-}
 .treadmill-interaction .treadmill-utility-bar .icon#bt {
   color: #004a99;
 }
@@ -989,9 +982,12 @@ html .app main {
   color: #007bff;
   text-shadow: 0 0 0px #007bff, 0 0 4px #007bff;
 }
-.treadmill-interaction .treadmill-utility-bar .icon#bt.active {
-  color: #007bff;
-  text-shadow: 0 0 0 #007bff, 0 0 4px #007bff;
+.treadmill-interaction .treadmill-utility-bar .icon#bt.scanning {
+  animation: pulse 1.5s ease-in-out infinite;
+}
+.treadmill-interaction .treadmill-utility-bar .icon#bt.error {
+  color: #f44336 !important;
+  text-shadow: 0 0 0 #f44336, 0 0 4px #f44336;
 }
 .treadmill-interaction .treadmill-utility-bar .icon#vr {
   color: #cccccc;
@@ -1000,9 +996,12 @@ html .app main {
   color: #fff;
   text-shadow: 0 0 0px #fff, 0 0 4px #fff;
 }
-.treadmill-interaction .treadmill-utility-bar .icon#vr.active {
-  color: #fff;
-  text-shadow: 0 0 0 #fff, 0 0 4px #fff;
+.treadmill-interaction .treadmill-utility-bar .icon#vr.scanning {
+  animation: pulse 1.5s ease-in-out infinite;
+}
+.treadmill-interaction .treadmill-utility-bar .icon#vr.error {
+  color: #f44336 !important;
+  text-shadow: 0 0 0 #f44336, 0 0 4px #f44336;
 }
 .treadmill-interaction .treadmill-utility-bar .icon#osc {
   color: #145523;
@@ -1011,9 +1010,12 @@ html .app main {
   color: #28a745;
   text-shadow: 0 0 0px #28a745, 0 0 4px #28a745;
 }
-.treadmill-interaction .treadmill-utility-bar .icon#osc.active {
-  color: #28a745;
-  text-shadow: 0 0 0 #28a745, 0 0 4px #28a745;
+.treadmill-interaction .treadmill-utility-bar .icon#osc.scanning {
+  animation: pulse 1.5s ease-in-out infinite;
+}
+.treadmill-interaction .treadmill-utility-bar .icon#osc.error {
+  color: #f44336 !important;
+  text-shadow: 0 0 0 #f44336, 0 0 4px #f44336;
 }
 .treadmill-interaction .treadmill-utility-bar .icon i {
   font-size: 18px;
@@ -1819,16 +1821,6 @@ html .app main {
 .settings-window .err.spaced {
   margin-top: 10px;
 }
-.settings-window .diagnostics-err {
-  margin: 0;
-  padding-bottom: 10px;
-}
-.settings-window .diagnostics-code {
-  display: block;
-  font: 600 24px ui-monospace, Consolas, monospace;
-  letter-spacing: 4px;
-  user-select: all;
-}
 .settings-window .note {
   margin: 0;
   color: var(--settings-muted);
@@ -2217,6 +2209,130 @@ html .app main {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.settings-window .diag-card {
+  margin-top: 8px;
+  background: var(--settings-group);
+  border-radius: 8px;
+}
+.settings-window .diagnostics-head + .diag-card {
+  margin-top: 12px;
+}
+.settings-window .diag-sum {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.settings-window .diag-sum:focus-visible {
+  outline: none;
+  box-shadow: var(--settings-focus);
+}
+.settings-window .diag-sum small {
+  margin-top: 2px;
+}
+.settings-window .diag-sum .device-icon {
+  font-size: 17px;
+}
+.settings-window .diag-chev {
+  flex: none;
+  width: 12px;
+  color: var(--settings-faint);
+  font-size: 10px;
+}
+.settings-window .diag-icon.bt {
+  color: #004a99;
+}
+.settings-window .diag-icon.bt.active {
+  color: #007bff;
+  text-shadow: 0 0 0px #007bff, 0 0 4px #007bff;
+}
+.settings-window .diag-icon.bt.scanning {
+  animation: pulse 1.5s ease-in-out infinite;
+}
+.settings-window .diag-icon.bt.error {
+  color: #f44336 !important;
+  text-shadow: 0 0 0 #f44336, 0 0 4px #f44336;
+}
+.settings-window .diag-icon.osc {
+  color: #145523;
+}
+.settings-window .diag-icon.osc.active {
+  color: #28a745;
+  text-shadow: 0 0 0px #28a745, 0 0 4px #28a745;
+}
+.settings-window .diag-icon.osc.scanning {
+  animation: pulse 1.5s ease-in-out infinite;
+}
+.settings-window .diag-icon.osc.error {
+  color: #f44336 !important;
+  text-shadow: 0 0 0 #f44336, 0 0 4px #f44336;
+}
+.settings-window .diag-icon.vr {
+  color: #cccccc;
+}
+.settings-window .diag-icon.vr.active {
+  color: #fff;
+  text-shadow: 0 0 0px #fff, 0 0 4px #fff;
+}
+.settings-window .diag-icon.vr.scanning {
+  animation: pulse 1.5s ease-in-out infinite;
+}
+.settings-window .diag-icon.vr.error {
+  color: #f44336 !important;
+  text-shadow: 0 0 0 #f44336, 0 0 4px #f44336;
+}
+.settings-window .diag-icon.walk {
+  color: #2d682f;
+}
+.settings-window .diag-icon.walk.active {
+  color: #4caf50;
+  text-shadow: 0 0 0px #4caf50, 0 0 4px #4caf50;
+}
+.settings-window .diag-icon.walk.disabled-mode {
+  color: #f44336;
+  text-shadow: 0 0 0 #f44336, 0 0 4px #f44336;
+}
+.settings-window .diag-detail {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  column-gap: 24px;
+  padding: 4px 14px 8px 62px;
+  border-top: 1px solid var(--settings-line);
+}
+.settings-window .diag-send {
+  margin-top: 14px;
+  padding: 14px;
+  background: var(--settings-group);
+  border-radius: 8px;
+}
+.settings-window .diag-send > .note {
+  margin-top: 8px;
+}
+.settings-window .diag-send-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.settings-window .diag-send-top > .lab {
+  font-weight: 600;
+}
+.settings-window .diagnostics-code {
+  font: 600 20px ui-monospace, Consolas, monospace;
+  letter-spacing: 3px;
+  user-select: all;
+}
+.settings-window .diagnostics-err {
+  margin: 8px 0 0;
+}
 .settings-window dl {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, auto);
@@ -2420,6 +2536,10 @@ html .app main {
   }
   .settings-window .about-id .settings-btn {
     grid-column: 1/-1;
+  }
+  .settings-window .diag-detail {
+    grid-template-columns: minmax(0, 1fr);
+    padding-left: 14px;
   }
 }
 @media (max-width: 400px) {
