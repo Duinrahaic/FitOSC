@@ -19,9 +19,8 @@
 
     [Parameter] public required AppInterface Interface { get; set; }
     
-    private Dictionary<AppInterface, ConnectionStatus> _interfaceStatuses = new();
     private string? _bluetoothDetail;
-    private ConnectionStatus Status => _interfaceStatuses.GetValueOrDefault(Interface, ConnectionStatus.Disconnected);
+    private ConnectionStatus Status { get; set; }
     
     private bool IsActive => Status == ConnectionStatus.Connected;
     private bool IsScanning => Status == ConnectionStatus.Connecting;
@@ -106,13 +105,17 @@
     {
         AppState.AppStateUpdated += UpdateAppState;
         var state = AppState.GetCurrentAppStateInfo();
-        _interfaceStatuses = state.ConnectionStates;
+        Status = state.ConnectionStates[Interface];
         _bluetoothDetail = state.BluetoothDetail;
     }
 
     private void UpdateAppState(AppStateInfo info)
     {
-        _interfaceStatuses = info.ConnectionStates;
+        var status = info.ConnectionStates[Interface];
+        if (status == Status && (Interface != AppInterface.Bluetooth || _bluetoothDetail == info.BluetoothDetail))
+            return;
+
+        Status = status;
         _bluetoothDetail = info.BluetoothDetail;
         InvokeAsync(StateHasChanged);
     }

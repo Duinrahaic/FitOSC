@@ -24,7 +24,9 @@
 
     private void AppStateOnAppStateUpdated(AppStateInfo stateInfo)
     {
-        _duration = TimeSpan.FromSeconds((double)stateInfo.TreadmillTelemetry.Values[TreadmillTelemetryProperty.ElapsedTime].Value);
+        var duration = TimeSpan.FromSeconds((double)stateInfo.TreadmillTelemetry.Values[TreadmillTelemetryProperty.ElapsedTime].Value);
+        if (_duration == duration) return;
+        _duration = duration;
         InvokeAsync(StateHasChanged);
     }
     

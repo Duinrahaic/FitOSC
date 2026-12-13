@@ -298,7 +298,8 @@
     private void UpdateAppState(AppStateInfo info)
     {
         _appState = info;
-        InvokeAsync(StateHasChanged);
+        if (IsOpen)
+            InvokeAsync(StateHasChanged);
     }
 
     private static string StepTitle(WizardStep step) => step switch
