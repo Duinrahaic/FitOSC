@@ -7,8 +7,8 @@ namespace FitOSC.Services.Diagnostics;
 
 /// <summary>
 /// Removes personal details from the files in a diagnostics bundle: the Windows account and PC names, keys and tokens,
-/// LAN addresses, the device-specific half of Bluetooth addresses, and other devices that mDNS discovery finds on the network.
-/// One instance scrubs one bundle, so an address gets the same placeholder in every file.
+/// the network half of LAN addresses, the device-specific half of Bluetooth addresses, and other devices that mDNS discovery finds on the network.
+/// One instance scrubs one bundle, so a host name gets the same placeholder in every file.
 /// </summary>
 public sealed partial class DiagnosticsScrubber
 {
@@ -23,10 +23,10 @@ public sealed partial class DiagnosticsScrubber
     private readonly Regex? _profilePath;
     private readonly Regex? _machineName;
     private readonly IReadOnlyDictionary<string, string> _literals;
-    private readonly Dictionary<string, string> _lanAddresses = new();
+    private readonly Dictionary<string, string> _hostNames = new();
 
     /// <param name="secrets">Values to remove wherever they appear, such as API and encryption keys.</param>
-    /// <param name="hosts">Configured host names or addresses, replaced with the same placeholder as LAN addresses.</param>
+    /// <param name="hosts">Configured host names or addresses. Addresses are masked like any LAN address; names get a placeholder.</param>
     public DiagnosticsScrubber(IEnumerable<string?> secrets, IEnumerable<string?> hosts)
     {
         var accountNames = new[] { Environment.UserName, Path.GetFileName(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)) }
@@ -46,9 +46,8 @@ public sealed partial class DiagnosticsScrubber
             literals[secret!.Trim()] = Removed;
         foreach (var host in hosts.Where(value => !string.IsNullOrWhiteSpace(value)).Select(value => value!.Trim()))
         {
-            // An address is caught by the LAN pattern; only a host name needs a literal replacement.
             if (!Ipv4().IsMatch(host))
-                literals[host] = LanPlaceholder(host);
+                literals[host] = HostPlaceholder(host);
         }
         _literals = literals;
     }
@@ -67,7 +66,7 @@ public sealed partial class DiagnosticsScrubber
             result = _profilePath.Replace(result, "$1<user>");
         if (_machineName is not null)
             result = _machineName.Replace(result, "<pc>");
-        result = Ipv4().Replace(result, match => IsLanAddress(match) ? LanPlaceholder(match.Value) : match.Value);
+        result = Ipv4().Replace(result, match => IsLanAddress(match) ? MaskLanAddress(match.Value) : match.Value);
         if (!KeepFullBluetoothAddresses)
             result = BluetoothAddress().Replace(result, match => $"{match.Groups["maker"].Value}{match.Groups["sep"].Value}xx{match.Groups["sep"].Value}xx{match.Groups["sep"].Value}xx");
         return result;
@@ -139,12 +138,19 @@ public sealed partial class DiagnosticsScrubber
         };
     }
 
-    private string LanPlaceholder(string value)
+    // The first two numbers place the network; the last two tell its devices apart, such as two ESPHome relays.
+    private static string MaskLanAddress(string address)
     {
-        if (!_lanAddresses.TryGetValue(value, out var placeholder))
+        var octets = address.Split('.');
+        return $"XXX.XXX.{octets[2]}.{octets[3]}";
+    }
+
+    private string HostPlaceholder(string name)
+    {
+        if (!_hostNames.TryGetValue(name, out var placeholder))
         {
-            placeholder = $"<lan-{_lanAddresses.Count + 1}>";
-            _lanAddresses[value] = placeholder;
+            placeholder = $"<host-{_hostNames.Count + 1}>";
+            _hostNames[name] = placeholder;
         }
         return placeholder;
     }

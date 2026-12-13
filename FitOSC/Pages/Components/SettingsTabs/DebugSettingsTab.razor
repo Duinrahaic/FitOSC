@@ -37,7 +37,7 @@
             </div>
         }
         <div class="row">
-            <p class="note lab">Sends the last week of FitOSC logs, your settings, walk history and PC details to the FitOSC developer. Keys, your Windows and PC names, network addresses and the second half of Bluetooth addresses are removed. Deleted after 48 hours.</p>
+            <p class="note lab">Sends the last week of FitOSC logs, your settings, walk history and PC details to the FitOSC developer. Keys, your Windows and PC names, and parts of network and Bluetooth addresses are removed. Deleted after 48 hours.</p>
             <button class="settings-btn" type="button" @onclick="SendDiagnostics" disabled="@_sending">
                 @(_sending ? "Sending…" : "Send")
             </button>
