@@ -1,14 +1,15 @@
-@* One connection on the Diagnostics page: its status icon, name and state, with its values shown on demand. *@
+@* One connection on the Diagnostics page: its status icon, name and state, with its values shown while it is open.
+   The page keeps one card open at a time. *@
 <div class="diag-card">
-    <button type="button" class="diag-sum" aria-expanded="@(_open ? "true" : "false")" @onclick="() => _open = !_open">
+    <button type="button" class="diag-sum" aria-expanded="@(Open ? "true" : "false")" @onclick="OnToggle">
         <span class="device-icon"><i class="diag-icon @IconClass" aria-hidden="true"></i></span>
         <span class="lab">
             <span class="device-title"><span class="device-name">@Title</span>@TitleExtra</span>
             <small>@Status</small>
         </span>
-        <i class="fa-solid @(_open ? "fa-chevron-down" : "fa-chevron-right") diag-chev" aria-hidden="true"></i>
+        <i class="fa-solid @(Open ? "fa-chevron-down" : "fa-chevron-right") diag-chev" aria-hidden="true"></i>
     </button>
-    @if (_open)
+    @if (Open)
     {
         <div class="diag-detail">@ChildContent</div>
     }
@@ -23,6 +24,6 @@
     [Parameter, EditorRequired] public string Status { get; set; } = string.Empty;
     [Parameter] public RenderFragment? TitleExtra { get; set; }
     [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = default!;
-
-    private bool _open;
+    [Parameter] public bool Open { get; set; }
+    [Parameter] public EventCallback OnToggle { get; set; }
 }

@@ -24,7 +24,7 @@
         <p class="note console"><span>Developer console:</span><span><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>I</kbd></span></p>
     </div>
 
-    <DiagnosticsCard Title="Treadmill" IconClass="@InterfaceIcon(AppInterface.Bluetooth)" Status="@TreadmillStatus">
+    <DiagnosticsCard Title="Treadmill" Open="@(_openCard == "Treadmill")" OnToggle="@(() => ToggleCard("Treadmill"))" IconClass="@InterfaceIcon(AppInterface.Bluetooth)" Status="@TreadmillStatus">
         <TitleExtra>
             @if (GetStatus(AppInterface.Bluetooth) == ConnectionStatus.Connected)
             {
@@ -48,7 +48,7 @@
         </ChildContent>
     </DiagnosticsCard>
 
-    <DiagnosticsCard Title="Walking" IconClass="@WalkingIcon" Status="@WalkingStatus">
+    <DiagnosticsCard Title="Walking" Open="@(_openCard == "Walking")" OnToggle="@(() => ToggleCard("Walking"))" IconClass="@WalkingIcon" Status="@WalkingStatus">
         <dl>
             <dt>Mode</dt><dd>@(_appState?.Walking.Mode.ToString() ?? "—")</dd>
             <dt>Output</dt><dd class="@OutputStatusClass">@OutputDescription</dd>
@@ -60,7 +60,7 @@
         </dl>
     </DiagnosticsCard>
 
-    <DiagnosticsCard Title="OSC" IconClass="@InterfaceIcon(AppInterface.OSC)" Status="@GetStatus(AppInterface.OSC).ToString()">
+    <DiagnosticsCard Title="OSC" Open="@(_openCard == "OSC")" OnToggle="@(() => ToggleCard("OSC"))" IconClass="@InterfaceIcon(AppInterface.OSC)" Status="@GetStatus(AppInterface.OSC).ToString()">
         <dl>
             <dt>Target</dt><dd>@OscTarget</dd>
         </dl>
@@ -69,7 +69,7 @@
         </dl>
     </DiagnosticsCard>
 
-    <DiagnosticsCard Title="VR" IconClass="@InterfaceIcon(AppInterface.VR)" Status="@VrStatus">
+    <DiagnosticsCard Title="VR" Open="@(_openCard == "VR")" OnToggle="@(() => ToggleCard("VR"))" IconClass="@InterfaceIcon(AppInterface.VR)" Status="@VrStatus">
         <dl>
             <dt>Yaw</dt><dd>@(_vrData is null ? "—" : $"{_vrData.Yaw:F3} rad ({_vrData.Yaw * 180 / Math.PI:F1}°)")</dd>
             <dt>Pitch</dt><dd>@(_vrData is null ? "—" : $"{_vrData.Pitch:F3} rad ({_vrData.Pitch * 180 / Math.PI:F1}°)")</dd>
@@ -127,12 +127,16 @@
     private bool _sending;
     private bool _copied;
     private string? _sendError;
+    private string? _openCard;
 
     private bool IsMetric => ConfigService.GetConfiguration().User.PreferMetric;
 
     private string TreadmillStatus => GetStatus(AppInterface.Bluetooth) == ConnectionStatus.Connected && _appState?.DeviceName is { } name
         ? $"Connected · {name}"
         : GetStatus(AppInterface.Bluetooth).ToString();
+
+    // Opening a card closes the one that was open.
+    private void ToggleCard(string card) => _openCard = _openCard == card ? null : card;
 
     private DiagnosticsReceipt? ValidReceipt =>
         DiagnosticsService.LastReceipt is { } receipt && receipt.ExpiresAt > DateTimeOffset.Now ? receipt : null;
