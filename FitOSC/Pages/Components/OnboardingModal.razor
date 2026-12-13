@@ -1,4 +1,3 @@
-@using Avalonia.Controls.ApplicationLifetimes
 @using FitOSC.Models
 @using FitOSC.Services
 @using FitOSC.Services.Configuration
@@ -9,6 +8,7 @@
 @inject TreadmillManager TreadmillManager
 @inject AppStateService AppStateService
 @inject OnboardingService OnboardingService
+@inject IJSRuntime JS
 @inject ILogger<OnboardingModal> Logger
 @implements IDisposable
 
@@ -405,15 +405,9 @@
 
     private Task DisconnectTreadmill() => TreadmillManager.DisconnectAsync();
 
-    // The app window's clipboard, not the web page's: it needs no page focus or browser permission.
     private async Task CopyGroupCode()
     {
-        await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
-        {
-            var window = ((IClassicDesktopStyleApplicationLifetime)Avalonia.Application.Current!.ApplicationLifetime!).MainWindow!;
-            return window.Clipboard!.SetTextAsync(WalkiesGroupCode);
-        });
-        _copied = true;
+        _copied = await JS.InvokeAsync<bool>("copyGroupCode", WalkiesGroupCode);
     }
 
     private async Task CompleteOnboarding()

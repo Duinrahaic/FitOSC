@@ -5,7 +5,6 @@
         <OutputType>WinExe</OutputType>
         <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
         <ApplicationManifest>app.manifest</ApplicationManifest>
-        <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
         <PackageIcon>icon.ico</PackageIcon>
         <EnableWindowsTargeting>true</EnableWindowsTargeting>
         <Nullable>enable</Nullable>
@@ -30,22 +29,9 @@
         <EmbeddedResource Remove="GPUCache\**"/>
         <None Remove="DawnCache\**"/>
         <None Remove="GPUCache\**"/>
-        <Compile Update="App.axaml.cs">
-            <DependentUpon>App.axaml</DependentUpon>
-            <SubType>Code</SubType>
-        </Compile>
-        <Compile Update="Client\Views\ClientWindow.axaml.cs">
-            <DependentUpon>ClientWindow.axaml</DependentUpon>
-            <SubType>Code</SubType>
-        </Compile>
         <Compile Remove="Devices\FTMSDevice.cs"/>
-        <Compile Remove="MainWindow.axaml.cs"/>
-        <Content Update="wwwroot\js\three.min.js">
-          <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-        </Content>
-        <Content Update="wwwroot\js\treadmillDisplay.js">
-          <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-        </Content>
+        <Content Update="wwwroot\**\*" CopyToOutputDirectory="PreserveNewest" />
+        <None Update="Assets\icon.ico" Condition="'$(RuntimeIdentifier)' == 'win-x64'" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
     <ItemGroup>
         <PackageReference Include="Google.Protobuf" Version="3.36.2" />
@@ -53,12 +39,8 @@
         <PackageReference Include="Noise.NET" Version="1.0.0" />
         <PackageReference Include="libsodium" Version="1.0.22" />
         <PackageReference Include="LucHeart.CoreOSC" Version="1.4.0" />
-        <PackageReference Include="Microsoft.AspNetCore.Components.WebView.WindowsForms" Version="8.0.91"/>
+        <PackageReference Include="PhotinoX.Blazor" Version="[5.6.0]" />
 
-        <PackageReference Include="Avalonia" Version="11.1.4"/>
-        <PackageReference Include="Avalonia.Desktop" Version="11.1.4"/>
-        <PackageReference Include="Avalonia.ReactiveUI" Version="11.1.4"/>
-        <PackageReference Include="Avalonia.Themes.Fluent" Version="11.1.4"/>
         <PackageReference Include="NAudio.Midi" Version="2.2.1" />
         <PackageReference Include="OscQueryLibrary" Version="1.1.1" />
         <PackageReference Include="Serilog" Version="4.3.0" />
@@ -67,14 +49,10 @@
         <PackageReference Condition="'$(Configuration)' == 'Debug'" Include="Serilog.Sinks.Console" Version="6.0.0" />
         <PackageReference Include="Serilog.Sinks.File" Version="6.0.0"/>
         <PackageReference Include="Velopack" Version="1.2.161"/>
-        <TrimmableAssembly Include="Avalonia.Themes.Fluent"/>
-        <TrimmableAssembly Include="Avalonia.Themes.Default"/>
-        <!--Condition below is needed to remove Avalonia.Diagnostics package from build output in Release configuration.-->
-        <PackageReference Condition="'$(Configuration)' == 'Debug'" Include="Avalonia.Diagnostics" Version="11.1.4"/>
     </ItemGroup>
     <ItemGroup>
         <!-- Native libraries load from disk, so they stay beside the exe rather than in the single-file bundle. -->
-        <ContentWithTargetPath Include="OpenVR\openvr_api.dll">
+        <ContentWithTargetPath Include="OpenVR\openvr_api.dll" Condition="'$(RuntimeIdentifier)' == 'win-x64'">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
             <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
             <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
@@ -126,11 +104,5 @@
     <ItemGroup>
       <Protobuf Include="Utilities\BLE\ESPHome\api.proto" GrpcServices="None" />
       <None Update="Utilities\BLE\ESPHome\ESPHome-LICENSE" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" TargetPath="licenses\ESPHome.txt" />
-    </ItemGroup>
-    <ItemGroup>
-      <None Remove="Assets\icon.ico" />
-      <AvaloniaResource Include="Assets\icon.ico">
-        <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-      </AvaloniaResource>
     </ItemGroup>
 </Project>
