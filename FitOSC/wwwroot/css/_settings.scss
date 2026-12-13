@@ -200,6 +200,8 @@
 
   .err { margin: 2px 0 0; color: var(--settings-error); font-size: 12px; }
   .err.spaced { margin-top: 10px; }
+  .diagnostics-err { margin: 0; padding-bottom: 10px; }
+  .diagnostics-code { display: block; font: 600 24px ui-monospace, Consolas, monospace; letter-spacing: 4px; user-select: all; }
   .note { margin: 0; color: var(--settings-muted); font-size: 12.5px; }
   .note.spaced { padding-top: 8px; }
   .note.console { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; margin-left: auto; }

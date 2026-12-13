@@ -1,4 +1,7 @@
+@using Avalonia.Controls.ApplicationLifetimes
 @using FitOSC.Models
+@using FitOSC.Services
+@using FitOSC.Services.Diagnostics
 @using FitOSC.Services.State
 @using FitOSC.Services.Treadmill
 @using FitOSC.Services.Configuration
@@ -8,12 +11,41 @@
 @inject ConfigurationService ConfigService
 @inject OpenVRService OpenVRService
 @inject FitOSC.Services.SteamVRDriver.SteamVRDriverService SteamVRDriver
+@inject DiagnosticsService DiagnosticsService
+@inject DateTimeFormatService DateTimeFormat
 @implements IDisposable
 
 <section class="page" aria-labelledby="settings-diagnostics-heading">
     <div class="diagnostics-head">
         <h2 id="settings-diagnostics-heading">Diagnostics</h2>
         <p class="note console"><span>Developer console:</span><span><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>I</kbd></span></p>
+    </div>
+
+    <h3>Send to developer</h3>
+    <div class="group">
+        @if (DiagnosticsService.LastReceipt is { } receipt && receipt.ExpiresAt > DateTimeOffset.Now)
+        {
+            <div class="row">
+                <div class="lab">
+                    <b class="diagnostics-code" aria-label="Code @string.Join(' ', receipt.Code.ToCharArray())">@receipt.Code</b>
+                    <small>Expires @DateTimeFormat.Date(receipt.ExpiresAt.LocalDateTime) @DateTimeFormat.Time(receipt.ExpiresAt.LocalDateTime)</small>
+                </div>
+                <button class="settings-btn" type="button" @onclick="CopyCode">
+                    <i class="fa-solid @(_copied ? "fa-check" : "fa-copy")" aria-hidden="true"></i>
+                    @(_copied ? "Copied" : "Copy")
+                </button>
+            </div>
+        }
+        <div class="row">
+            <p class="note lab">Sends the last week of FitOSC logs, your settings, walk history and PC details to the FitOSC developer. Keys, your Windows and PC names, network addresses and the second half of Bluetooth addresses are removed. Deleted after 48 hours.</p>
+            <button class="settings-btn" type="button" @onclick="SendDiagnostics" disabled="@_sending">
+                @(_sending ? "Sending…" : "Send")
+            </button>
+        </div>
+        @if (_sendError is not null)
+        {
+            <p class="err diagnostics-err" role="alert">@_sendError</p>
+        }
     </div>
 
     <h3>Status</h3>
@@ -97,6 +129,9 @@
     private float _horizontalOutput;
     private System.Threading.Timer? _updateTimer;
     private ControllerInfo? _controllerInfo;
+    private bool _sending;
+    private bool _copied;
+    private string? _sendError;
 
     private bool IsMetric => ConfigService.GetConfiguration().User.PreferMetric;
 
@@ -113,6 +148,40 @@
                 ? $"ESPHome relay · {connection.Host}:{connection.Port}"
                 : "This PC";
         }
+    }
+
+    private async Task SendDiagnostics()
+    {
+        _sending = true;
+        _sendError = null;
+        _copied = false;
+        try
+        {
+            await DiagnosticsService.SendAsync();
+        }
+        catch (DiagnosticsException ex)
+        {
+            _sendError = ex.Failure == DiagnosticsFailure.RateLimited
+                ? "Too many sent from this network. Try again in a minute."
+                : "Couldn't send diagnostics. Try again later.";
+        }
+        finally
+        {
+            _sending = false;
+        }
+    }
+
+    // The app window's clipboard, not the web page's: it needs no page focus or browser permission.
+    private async Task CopyCode()
+    {
+        if (DiagnosticsService.LastReceipt is not { } receipt)
+            return;
+        await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            var window = ((IClassicDesktopStyleApplicationLifetime)Avalonia.Application.Current!.ApplicationLifetime!).MainWindow!;
+            return window.Clipboard!.SetTextAsync(receipt.Code);
+        });
+        _copied = true;
     }
 
     protected override void OnInitialized()
