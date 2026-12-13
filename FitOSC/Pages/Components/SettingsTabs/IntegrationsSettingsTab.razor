@@ -76,7 +76,7 @@
             <div class="lab">
                 <label for="settings-midi">MIDI</label>
             </div>
-            <input class="switch" type="checkbox" role="switch" id="settings-midi" aria-expanded="@Expanded(Draft.MidiEnabled)"
+            <input class="switch" type="checkbox" role="switch" id="settings-midi" disabled="@(!MidiService.IsSupported)" aria-expanded="@Expanded(Draft.MidiEnabled)"
                    @bind="Draft.MidiEnabled" @bind:after="Notify" />
         </div>
         @if (Draft.MidiEnabled)

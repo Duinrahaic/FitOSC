@@ -9,6 +9,7 @@ namespace FitOSC.Services.Midi;
 /// </summary>
 public class MidiService : IHostedService, IDisposable
 {
+    public static bool IsSupported => OperatingSystem.IsWindows();
     private readonly ILogger<MidiService> _logger;
     private readonly ConfigurationService _configService;
     private readonly AppStateService _appStateService;
@@ -53,6 +54,9 @@ public class MidiService : IHostedService, IDisposable
     /// </summary>
     public static List<MidiDeviceInfo> GetOutputDevices()
     {
+        if (!IsSupported)
+            return [];
+
         var devices = new List<MidiDeviceInfo>();
         for (int i = 0; i < MidiOut.NumberOfDevices; i++)
         {
@@ -69,7 +73,7 @@ public class MidiService : IHostedService, IDisposable
     private void LoadConfiguration()
     {
         var config = _configService.GetConfiguration();
-        _enabled = config.Midi.Enabled;
+        _enabled = IsSupported && config.Midi.Enabled;
         _channel = Math.Clamp(config.Midi.Channel, 1, 16);
         _speedCC = Math.Clamp(config.Midi.SpeedCC, 0, 127);
         _heartRateCC = Math.Clamp(config.Midi.HeartRateCC, 0, 127);

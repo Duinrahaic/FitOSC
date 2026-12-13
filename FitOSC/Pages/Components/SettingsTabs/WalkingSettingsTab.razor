@@ -18,7 +18,7 @@
             </div>
             <div class="ctl seg" role="radiogroup" aria-labelledby="settings-output-label">
                 <label><input type="radio" name="settings-output" checked="@(Draft.Output == LocomotionOutput.Osc)" @onchange="() => SetOutput(LocomotionOutput.Osc)" /><span>OSC</span></label>
-                <label><input type="radio" name="settings-output" checked="@(Draft.Output == LocomotionOutput.Joystick)" @onchange="() => SetOutput(LocomotionOutput.Joystick)" /><span>Joystick</span></label>
+                <label><input type="radio" name="settings-output" disabled="@(!OperatingSystem.IsWindows())" checked="@(Draft.Output == LocomotionOutput.Joystick)" @onchange="() => SetOutput(LocomotionOutput.Joystick)" /><span>Joystick</span></label>
             </div>
         </div>
         @if (Draft.Output == LocomotionOutput.Joystick && DriverProblem is { } problem)
