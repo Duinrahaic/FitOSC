@@ -457,8 +457,9 @@
 
   .diag-actions { position: relative; z-index: 1; display: flex; align-items: center; gap: 8px; flex: none; }
 
-  // Wide enough for the code and its copy button, so swapping Send for them moves nothing.
-  .send-slot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 116px; }
+  // Send stays at the right edge; the code and its copy button appear to its left without moving it.
+  .send-slot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+  .send-btn { min-width: 92px; }
 
   .diag-icon {
     &.bt { @include statusIcon($bluetooth-color); }
@@ -495,7 +496,6 @@
   }
 
   .diag-note { grid-column: 1 / -1; margin: 10px 0 2px; color: var(--settings-muted); font-size: 13px; line-height: 1.45; }
-  .diag-detail-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; padding: 8px 0 4px; }
   .diagnostics-code { font: 600 18px ui-monospace, Consolas, monospace; letter-spacing: 3px; user-select: all; }
 
   // Diagnostics values

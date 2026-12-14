@@ -98,12 +98,9 @@
                         <i class="fa-solid @(_copied ? "fa-check" : "fa-copy")" aria-hidden="true"></i>
                     </button>
                 }
-                else
-                {
-                    <button class="settings-btn primary" type="button" @onclick="SendDiagnostics" disabled="@_sending">
-                        @(_sending ? "Sending…" : "Send")
-                    </button>
-                }
+                <button class="settings-btn send-btn @(ValidReceipt is null ? "primary" : null)" type="button" @onclick="SendDiagnostics" disabled="@_sending">
+                    @(_sending ? "Sending…" : "Send")
+                </button>
             </span>
         </Actions>
         <ChildContent>
@@ -126,12 +123,6 @@
                     <li><i class="fa-solid fa-network-wired" aria-hidden="true"></i>Parts of network &amp; Bluetooth addresses</li>
                 </ul>
             </div>
-            @if (ValidReceipt is not null)
-            {
-                <div class="diag-detail-actions">
-                    <button class="settings-btn" type="button" @onclick="SendDiagnostics" disabled="@_sending">Send again</button>
-                </div>
-            }
         </ChildContent>
     </DiagnosticsCard>
     <span class="visually-hidden" role="status">@(_sendError ?? (ValidReceipt is { } sent && !_sending ? $"Sent. Your code is {string.Join(' ', sent.Code.ToCharArray())}." : null))</span>

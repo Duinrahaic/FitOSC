@@ -2271,7 +2271,9 @@ html .app main {
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
-  min-width: 116px;
+}
+.settings-window .send-btn {
+  min-width: 92px;
 }
 .settings-window .diag-icon.bt {
   color: rgb(0%, 28.9411764706%, 60%);
@@ -2387,12 +2389,6 @@ html .app main {
   color: var(--settings-muted);
   font-size: 13px;
   line-height: 1.45;
-}
-.settings-window .diag-detail-actions {
-  grid-column: 1/-1;
-  display: flex;
-  justify-content: flex-end;
-  padding: 8px 0 4px;
 }
 .settings-window .diagnostics-code {
   font: 600 18px ui-monospace, Consolas, monospace;
