@@ -88,33 +88,50 @@
         </dl>
     </DiagnosticsCard>
 
-    <div class="diag-send">
-        <div class="diag-send-top">
-            <span class="lab">Send to developer</span>
-            @if (ValidReceipt is { } receipt)
+    <DiagnosticsCard Title="Send to developer" Open="@(_openCard == "Send")" OnToggle="@(() => ToggleCard("Send"))" IconClass="@SendIcon" Status="@SendStatus">
+        <Actions>
+            @if (ValidReceipt is { } receipt && !_sending)
             {
                 <b class="diagnostics-code" aria-label="Code @string.Join(' ', receipt.Code.ToCharArray())">@receipt.Code</b>
-                <button class="settings-btn" type="button" @onclick="CopyCode">
+                <button class="settings-btn icon" type="button" aria-label="@(_copied ? "Copied" : "Copy code")" title="@(_copied ? "Copied" : "Copy code")" @onclick="CopyCode">
                     <i class="fa-solid @(_copied ? "fa-check" : "fa-copy")" aria-hidden="true"></i>
-                    @(_copied ? "Copied" : "Copy")
                 </button>
             }
-            <button class="settings-btn primary" type="button" @onclick="SendDiagnostics" disabled="@_sending">
-                @(_sending ? "Sending…" : "Send")
-            </button>
-        </div>
-        <p class="note">
-            Sends the FitOSC developer your latest log, settings, walk history, and Windows and app versions. Removes keys, Windows username, PC name, and parts of network and Bluetooth addresses. Deleted after 48 hours.
-            @if (ValidReceipt is { } expiring)
+            else
             {
-                @($" Code expires {DateTimeFormat.Date(expiring.ExpiresAt.LocalDateTime)} {DateTimeFormat.Time(expiring.ExpiresAt.LocalDateTime)}.")
+                <button class="settings-btn primary" type="button" @onclick="SendDiagnostics" disabled="@_sending">
+                    @(_sending ? "Sending…" : "Send")
+                </button>
             }
-        </p>
-        @if (_sendError is not null)
-        {
-            <p class="err diagnostics-err" role="alert">@_sendError</p>
-        }
-    </div>
+        </Actions>
+        <ChildContent>
+            <div>
+                <h4 class="diag-list-title">Sent</h4>
+                <ul class="diag-list">
+                    <li><i class="fa-solid fa-file-lines" aria-hidden="true"></i>Latest log</li>
+                    <li><i class="fa-solid fa-gear" aria-hidden="true"></i>Settings</li>
+                    <li><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>Walk history</li>
+                    <li><i class="fa-solid fa-desktop" aria-hidden="true"></i>Windows &amp; app versions</li>
+                </ul>
+            </div>
+            <div>
+                <h4 class="diag-list-title">Removed first</h4>
+                <ul class="diag-list removed">
+                    <li><i class="fa-solid fa-key" aria-hidden="true"></i>Keys</li>
+                    <li><i class="fa-solid fa-user" aria-hidden="true"></i>Windows username</li>
+                    <li><i class="fa-solid fa-desktop" aria-hidden="true"></i>PC name</li>
+                    <li><i class="fa-solid fa-network-wired" aria-hidden="true"></i>Parts of network &amp; Bluetooth addresses</li>
+                </ul>
+            </div>
+            @if (ValidReceipt is not null)
+            {
+                <div class="diag-detail-actions">
+                    <button class="settings-btn" type="button" @onclick="SendDiagnostics" disabled="@_sending">Send again</button>
+                </div>
+            }
+        </ChildContent>
+    </DiagnosticsCard>
+    <span class="visually-hidden" role="status">@(_sendError ?? (ValidReceipt is { } sent && !_sending ? $"Sent. Your code is {string.Join(' ', sent.Code.ToCharArray())}." : null))</span>
 </section>
 
 @code {
@@ -137,6 +154,18 @@
 
     // Opening a card closes the one that was open.
     private void ToggleCard(string card) => _openCard = _openCard == card ? null : card;
+
+    // Paper plane in the accent color, as the status icons: pulsing while sending, lit while a code is valid, red on failure.
+    private string SendIcon => "fa-solid fa-paper-plane send " + (_sending ? "scanning"
+        : _sendError is not null ? "error"
+        : ValidReceipt is not null ? "active"
+        : string.Empty);
+
+    private string SendStatus => _sending ? "Removing personal details and uploading…"
+        : _sendError is not null ? _sendError
+        : ValidReceipt is { } receipt
+            ? $"Give this code to the developer. It expires {DateTimeFormat.Date(receipt.ExpiresAt.LocalDateTime)} {DateTimeFormat.Time(receipt.ExpiresAt.LocalDateTime)}."
+            : "Uploads your logs and gives you a code to share with the developer. Deleted after 48 hours.";
 
     private DiagnosticsReceipt? ValidReceipt =>
         DiagnosticsService.LastReceipt is { } receipt && receipt.ExpiresAt > DateTimeOffset.Now ? receipt : null;

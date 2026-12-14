@@ -430,30 +430,37 @@
   .diagnostics-head + .diag-card { margin-top: 12px; }
 
   .diag-sum {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 12px;
-    width: 100%;
     padding: 12px 14px;
-    font: inherit;
-    color: inherit;
-    text-align: left;
-    background: none;
-    border: 0;
-    border-radius: 8px;
-    cursor: pointer;
 
-    &:focus-visible { outline: none; box-shadow: var(--settings-focus); }
     small { margin-top: 2px; }
     .device-icon { font-size: 17px; }
   }
 
-  .diag-chev { flex: none; width: 12px; color: var(--settings-faint); font-size: 10px; }
+  // The toggle's hit area covers the row; actions on the row sit above it.
+  .diag-toggle {
+    all: unset;
+    flex: none;
+    width: 12px;
+    color: var(--settings-faint);
+    font-size: 10px;
+    text-align: center;
+    cursor: pointer;
+
+    &::after { content: ""; position: absolute; inset: 0; border-radius: 8px; }
+    &:focus-visible::after { box-shadow: var(--settings-focus); }
+  }
+
+  .diag-actions { position: relative; z-index: 1; display: flex; align-items: center; gap: 8px; flex: none; }
 
   .diag-icon {
     &.bt { @include statusIcon($bluetooth-color); }
     &.osc { @include statusIcon($wifi-color); }
     &.vr { @include statusIcon($vr-color); }
+    &.send { @include statusIcon($color-accent); }
 
     &.walk {
       @include iconGlow($color-success);
@@ -470,19 +477,21 @@
     border-top: 1px solid var(--settings-line);
   }
 
-  .diag-send {
-    margin-top: 14px;
-    padding: 14px;
-    background: var(--settings-group);
-    border-radius: 8px;
+  .diag-list-title { margin: 8px 0 4px; color: var(--settings-faint); font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
 
-    > .note { margin-top: 8px; }
+  .diag-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+    li { display: flex; align-items: center; gap: 8px; padding: 3px 0; font-size: 13px; }
+    i { flex: none; width: 16px; color: var(--settings-muted); font-size: 12px; text-align: center; }
+    &.removed li { color: var(--settings-muted); }
+    &.removed i { color: #8a5a55; }
   }
 
-  .diag-send-top { display: flex; align-items: center; gap: 12px; }
-  .diag-send-top > .lab { font-weight: 600; }
-  .diagnostics-code { font: 600 20px ui-monospace, Consolas, monospace; letter-spacing: 3px; user-select: all; }
-  .diagnostics-err { margin: 8px 0 0; }
+  .diag-detail-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; padding: 8px 0 4px; }
+  .diagnostics-code { font: 600 18px ui-monospace, Consolas, monospace; letter-spacing: 3px; user-select: all; }
 
   // Diagnostics values
   dl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto); column-gap: 12px; margin: 0; }

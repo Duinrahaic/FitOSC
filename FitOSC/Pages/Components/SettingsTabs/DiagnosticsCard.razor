@@ -1,14 +1,20 @@
-@* One connection on the Diagnostics page: its status icon, name and state, with its values shown while it is open.
-   The page keeps one card open at a time. *@
+@* One item on the Diagnostics page: its status icon, name and state, any actions, and details shown while it is open.
+   The page keeps one card open at a time. The toggle covers the whole row; actions sit above it. *@
 <div class="diag-card">
-    <button type="button" class="diag-sum" aria-expanded="@(Open ? "true" : "false")" @onclick="OnToggle">
+    <div class="diag-sum">
         <span class="device-icon"><i class="diag-icon @IconClass" aria-hidden="true"></i></span>
         <span class="lab">
             <span class="device-title"><span class="device-name">@Title</span>@TitleExtra</span>
             <small>@Status</small>
         </span>
-        <i class="fa-solid @(Open ? "fa-chevron-down" : "fa-chevron-right") diag-chev" aria-hidden="true"></i>
-    </button>
+        @if (Actions is not null)
+        {
+            <span class="diag-actions">@Actions</span>
+        }
+        <button type="button" class="diag-toggle" aria-label="@Title" aria-expanded="@(Open ? "true" : "false")" @onclick="OnToggle">
+            <i class="fa-solid @(Open ? "fa-chevron-down" : "fa-chevron-right")" aria-hidden="true"></i>
+        </button>
+    </div>
     @if (Open)
     {
         <div class="diag-detail">@ChildContent</div>
@@ -23,6 +29,10 @@
 
     [Parameter, EditorRequired] public string Status { get; set; } = string.Empty;
     [Parameter] public RenderFragment? TitleExtra { get; set; }
+
+    /// <summary>Buttons and values on the row itself, such as Send; using them does not open or close the card.</summary>
+    [Parameter] public RenderFragment? Actions { get; set; }
+
     [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = default!;
     [Parameter] public bool Open { get; set; }
     [Parameter] public EventCallback OnToggle { get; set; }
