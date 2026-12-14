@@ -218,7 +218,7 @@
         catch (DiagnosticsException ex)
         {
             _sendError = ex.Failure == DiagnosticsFailure.RateLimited
-                ? "Too many sends. Try again in a minute."
+                ? "Try again in a minute."
                 : "Couldn't send. Try again later.";
         }
         finally
