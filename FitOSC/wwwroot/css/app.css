@@ -2223,6 +2223,9 @@ html .app main {
 .settings-window .diag-card.always-open {
   margin-top: 16px;
 }
+.settings-window .diag-card.always-open .diag-detail {
+  padding-bottom: 16px;
+}
 .settings-window .diag-sum {
   position: relative;
   display: flex;
@@ -2355,7 +2358,7 @@ html .app main {
 }
 .settings-window .diag-list-title {
   margin: 12px 0 6px;
-  color: var(--settings-text);
+  color: #cfcfcf;
   font-size: 12.5px;
   font-weight: 600;
 }
@@ -2368,17 +2371,17 @@ html .app main {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  padding: 1px 0;
+  padding: 2px 0;
   color: var(--settings-muted);
   font-size: 13px;
-  line-height: 1.45;
+  line-height: 1.35;
 }
 .settings-window .diag-list i {
   flex: none;
   width: 16px;
   color: var(--settings-faint);
   font-size: 12px;
-  line-height: 19px;
+  line-height: 17.5px;
   text-align: center;
 }
 .settings-window .diag-note {
@@ -2391,9 +2394,9 @@ html .app main {
 .settings-window .diagnostics-code {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   height: 34px;
-  padding: 0 11px 0 12px;
+  padding: 0 10px 0 14px;
   color: var(--settings-text);
   font: 600 16px ui-monospace, Consolas, monospace;
   background: var(--settings-bg);
@@ -2401,7 +2404,7 @@ html .app main {
   border-radius: 6px;
   box-sizing: border-box;
   cursor: pointer;
-  transition: border-color 0.25s;
+  transition: border-color 0.25s, background-color 0.25s;
 }
 .settings-window .diagnostics-code span {
   letter-spacing: 1.5px;
@@ -2409,8 +2412,8 @@ html .app main {
 }
 .settings-window .diagnostics-code i {
   width: 14px;
-  color: var(--settings-muted);
-  font-size: 14px;
+  color: var(--settings-faint);
+  font-size: 13px;
   text-align: center;
   transition: color 0.15s;
 }
@@ -2418,7 +2421,7 @@ html .app main {
   border-color: var(--settings-faint);
 }
 .settings-window .diagnostics-code:hover i {
-  color: var(--settings-text);
+  color: var(--settings-muted);
 }
 .settings-window .diagnostics-code:focus-visible {
   outline: none;
@@ -2426,6 +2429,7 @@ html .app main {
 }
 .settings-window .diagnostics-code.copied {
   border-color: var(--settings-ok);
+  background: color-mix(in srgb, var(--settings-ok) 12%, var(--settings-bg));
 }
 .settings-window .diagnostics-code.copied i {
   color: var(--settings-ok);
