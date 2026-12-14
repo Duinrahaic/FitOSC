@@ -503,7 +503,7 @@
     align-items: center;
     gap: 8px;
     height: 34px;
-    padding: 0 10px 0 14px;
+    padding: 0 12px 0 14px;
     color: var(--settings-text);
     font: 600 16px ui-monospace, Consolas, monospace;
     background: var(--settings-bg);
@@ -514,9 +514,9 @@
     transition: border-color 0.25s, background-color 0.25s;
 
     span { letter-spacing: 1.5px; margin-right: -1.5px; }
-    i { width: 14px; color: var(--settings-faint); font-size: 13px; text-align: center; transition: color 0.15s; }
+    i { width: 14px; color: var(--settings-muted); font-size: 13px; text-align: center; transition: color 0.15s; }
 
-    &:hover { border-color: var(--settings-faint); i { color: var(--settings-muted); } }
+    &:hover { border-color: var(--settings-faint); i { color: var(--settings-text); } }
     &:focus-visible { outline: none; box-shadow: var(--settings-focus); }
 
     &.copied {
