@@ -159,7 +159,7 @@
     private string SendStatus => _sending ? "Anonymizing and uploading…"
         : _sendError is not null ? _sendError
         : ValidReceipt is { } receipt
-            ? $"Code expires {DateTimeFormat.Date(receipt.ExpiresAt.LocalDateTime)} {DateTimeFormat.Time(receipt.ExpiresAt.LocalDateTime)}"
+            ? $"Expires {DateTimeFormat.Date(receipt.ExpiresAt.LocalDateTime)} {DateTimeFormat.Time(receipt.ExpiresAt.LocalDateTime)}"
             : "Not sent";
 
     private DiagnosticsReceipt? ValidReceipt =>

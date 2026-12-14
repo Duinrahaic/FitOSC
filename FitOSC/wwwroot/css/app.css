@@ -2391,8 +2391,16 @@ html .app main {
   line-height: 1.45;
 }
 .settings-window .diagnostics-code {
+  display: inline-flex;
+  align-items: center;
+  height: 34px;
+  padding: 0 9px 0 12px;
   font: 600 18px ui-monospace, Consolas, monospace;
   letter-spacing: 3px;
+  background: var(--settings-field);
+  border: 1px solid var(--settings-line-strong);
+  border-radius: 6px;
+  box-sizing: border-box;
   user-select: all;
 }
 .settings-window dl {
