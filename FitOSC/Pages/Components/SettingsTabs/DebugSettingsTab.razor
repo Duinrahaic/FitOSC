@@ -104,7 +104,7 @@
             </span>
         </Actions>
         <ChildContent>
-            <p class="diag-note">Your logs are anonymized. Only the developer can open them, with the code you get after sending. They expire after 48 hours.</p>
+            <p class="diag-note">Only the developer can open your logs, with the code you get after sending. They expire after 48 hours.</p>
             <div>
                 <h4 class="diag-list-title">Included</h4>
                 <ul class="diag-list">
@@ -118,9 +118,9 @@
                 <h4 class="diag-list-title">Removed</h4>
                 <ul class="diag-list">
                     <li><i class="fa-solid fa-key" aria-hidden="true"></i>Keys</li>
-                    <li><i class="fa-solid fa-user" aria-hidden="true"></i>PII</li>
-                    <li><i class="fa-solid fa-desktop" aria-hidden="true"></i>PC name</li>
-                    <li><i class="fa-solid fa-network-wired" aria-hidden="true"></i>BLE and network info</li>
+                    <li><i class="fa-solid fa-user" aria-hidden="true"></i>Account and PC names</li>
+                    <li><i class="fa-solid fa-house-signal" aria-hidden="true"></i>Other network devices</li>
+                    <li><i class="fa-solid fa-network-wired" aria-hidden="true"></i>Addresses (partly masked)</li>
                 </ul>
             </div>
         </ChildContent>
@@ -155,7 +155,7 @@
         : string.Empty);
 
     // One line, so the header stays the height of the other cards.
-    private string SendStatus => DiagnosticsService.IsSending ? "Anonymizing and uploading…"
+    private string SendStatus => DiagnosticsService.IsSending ? "Uploading…"
         : SendError ?? (DiagnosticsService.Receipt is { } receipt
             ? $"Expires {DateTimeFormat.Date(receipt.ExpiresAt.LocalDateTime)} {DateTimeFormat.Time(receipt.ExpiresAt.LocalDateTime)}"
             : "Not sent");
