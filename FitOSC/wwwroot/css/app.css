@@ -34,12 +34,12 @@
   color: #121212;
 }
 .btn-primary:hover:not(:disabled), .btn-connect:hover:not(:disabled), .btn-scan:hover:not(:disabled) {
-  background: #48a8f5;
-  border-color: #48a8f5;
+  background: rgb(28.1206636501%, 66.0030165913%, 96.1146304676%);
+  border-color: rgb(28.1206636501%, 66.0030165913%, 96.1146304676%);
 }
 .btn-primary:active:not(:disabled), .btn-connect:active:not(:disabled), .btn-scan:active:not(:disabled) {
-  background: #0c82df;
-  border-color: #0c82df;
+  background: rgb(4.730015083%, 50.8476621418%, 87.5052790347%);
+  border-color: rgb(4.730015083%, 50.8476621418%, 87.5052790347%);
 }
 
 .btn-secondary {
@@ -102,12 +102,12 @@
   color: #ffffff;
 }
 .btn-danger-filled:hover:not(:disabled) {
-  background: #f6675d;
-  border-color: #f6675d;
+  background: rgb(96.516463189%, 40.4631890492%, 36.346281909%);
+  border-color: rgb(96.516463189%, 40.4631890492%, 36.346281909%);
 }
 .btn-danger-filled:active:not(:disabled) {
-  background: #f32c1e;
-  border-color: #f32c1e;
+  background: rgb(95.1674065853%, 17.4065852756%, 11.6953385128%);
+  border-color: rgb(95.1674065853%, 17.4065852756%, 11.6953385128%);
 }
 
 .btn-success {
@@ -116,12 +116,12 @@
   color: #121212;
 }
 .btn-success:hover:not(:disabled) {
-  background: #67bd6a;
-  border-color: #67bd6a;
+  background: rgb(40.3405983908%, 74.0907741583%, 41.7042418561%);
+  border-color: rgb(40.3405983908%, 74.0907741583%, 41.7042418561%);
 }
 .btn-success:active:not(:disabled) {
-  background: #449d48;
-  border-color: #449d48;
+  background: rgb(26.7760331224%, 61.6553394266%, 28.1852980236%);
+  border-color: rgb(26.7760331224%, 61.6553394266%, 28.1852980236%);
 }
 
 .btn-warning {
@@ -130,12 +130,12 @@
   color: #121212;
 }
 .btn-warning:hover:not(:disabled) {
-  background: #ffa829;
-  border-color: #ffa829;
+  background: rgb(100%, 66.0705882353%, 16%);
+  border-color: rgb(100%, 66.0705882353%, 16%);
 }
 .btn-warning:active:not(:disabled) {
-  background: #e68900;
-  border-color: #e68900;
+  background: rgb(90%, 53.6470588235%, 0%);
+  border-color: rgb(90%, 53.6470588235%, 0%);
 }
 
 .btn-icon {
@@ -330,10 +330,10 @@ html .app main {
   transition: background 0.2s ease;
 }
 *::-webkit-scrollbar-thumb:hover {
-  background: #464646;
+  background: rgb(27.2549019608%, 27.2549019608%, 27.2549019608%);
 }
 *::-webkit-scrollbar-thumb:active {
-  background: #525252;
+  background: rgb(32.2549019608%, 32.2549019608%, 32.2549019608%);
 }
 
 *::-webkit-scrollbar-corner {
@@ -762,7 +762,7 @@ html .app main {
   width: 100%;
 }
 .treadmill-interaction .treadmill-controls .treadmill-control-adjuster-container .treadmill-control-adjuster-indicator .treadmill-control-adjuster-indicator-led .led .led-indicator {
-  color: #1e441f;
+  color: rgb(11.6365908913%, 26.7947816577%, 12.2490430435%);
   text-shadow: 0 0 0 transparent, 0 0 0 transparent;
   transition: color 0.3s ease, text-shadow 0.3s ease;
 }
@@ -778,7 +778,7 @@ html .app main {
   color: #e0e0e0;
 }
 .treadmill-interaction .treadmill-controls .treadmill-control-adjuster-container .treadmill-control-adjuster-indicator .treadmill-control-adjuster-indicator-led .led.led-disabled .led-indicator {
-  color: #590b05;
+  color: rgb(34.9500554939%, 4.1731409545%, 1.9126896041%);
 }
 .treadmill-interaction .treadmill-controls .treadmill-control-adjuster-container .treadmill-control-adjuster-indicator .treadmill-control-adjuster-indicator-led .led.led-disabled.active .led-indicator {
   color: #f44336;
@@ -854,7 +854,7 @@ html .app main {
   transition: color 0.3s ease;
 }
 .treadmill-interaction .treadmill-controls .treadmill-control-adjuster-container .treadmill-control-adjuster.walking .led .led-indicator {
-  background: #0e210f;
+  background: rgb(5.5808139989%, 12.8505585501%, 5.8745410515%);
   width: 8px;
   height: 24px;
   border-radius: 4px;
@@ -976,7 +976,7 @@ html .app main {
   cursor: default;
 }
 .treadmill-interaction .treadmill-utility-bar .icon#bt {
-  color: #004a99;
+  color: rgb(0%, 28.9411764706%, 60%);
 }
 .treadmill-interaction .treadmill-utility-bar .icon#bt.active {
   color: #007bff;
@@ -1004,7 +1004,7 @@ html .app main {
   text-shadow: 0 0 0 #f44336, 0 0 4px #f44336;
 }
 .treadmill-interaction .treadmill-utility-bar .icon#osc {
-  color: #145523;
+  color: rgb(7.9568059108%, 33.2196646775%, 13.7254901961%);
 }
 .treadmill-interaction .treadmill-utility-bar .icon#osc.active {
   color: #28a745;
@@ -2227,8 +2227,15 @@ html .app main {
   gap: 12px;
   padding: 12px 14px;
 }
+.settings-window .diag-sum .lab {
+  flex: 1;
+  min-width: 0;
+}
 .settings-window .diag-sum small {
   margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .settings-window .diag-sum .device-icon {
   font-size: 17px;
@@ -2259,8 +2266,15 @@ html .app main {
   gap: 8px;
   flex: none;
 }
+.settings-window .send-slot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 116px;
+}
 .settings-window .diag-icon.bt {
-  color: #004a99;
+  color: rgb(0%, 28.9411764706%, 60%);
 }
 .settings-window .diag-icon.bt.active {
   color: #007bff;
@@ -2274,7 +2288,7 @@ html .app main {
   text-shadow: 0 0 0 #f44336, 0 0 4px #f44336;
 }
 .settings-window .diag-icon.osc {
-  color: #145523;
+  color: rgb(7.9568059108%, 33.2196646775%, 13.7254901961%);
 }
 .settings-window .diag-icon.osc.active {
   color: #28a745;
@@ -2302,7 +2316,7 @@ html .app main {
   text-shadow: 0 0 0 #f44336, 0 0 4px #f44336;
 }
 .settings-window .diag-icon.send {
-  color: #0960a5;
+  color: rgb(3.4992458522%, 37.616892911%, 64.7360482655%);
 }
 .settings-window .diag-icon.send.active {
   color: #2196f3;
@@ -2316,7 +2330,7 @@ html .app main {
   text-shadow: 0 0 0 #f44336, 0 0 4px #f44336;
 }
 .settings-window .diag-icon.walk {
-  color: #2d682f;
+  color: rgb(17.6923677838%, 40.7390047653%, 18.6235450355%);
 }
 .settings-window .diag-icon.walk.active {
   color: #4caf50;
@@ -2366,6 +2380,13 @@ html .app main {
 }
 .settings-window .diag-list.removed i {
   color: #8a5a55;
+}
+.settings-window .diag-note {
+  grid-column: 1/-1;
+  margin: 10px 0 2px;
+  color: var(--settings-muted);
+  font-size: 13px;
+  line-height: 1.45;
 }
 .settings-window .diag-detail-actions {
   grid-column: 1/-1;
@@ -2928,12 +2949,14 @@ html .app main {
 }
 
 #update.active {
-  color: #0960a5;
-  animation: updatePulse 2s ease-in-out infinite;
+  color: rgb(3.4992458522%, 37.616892911%, 64.7360482655%);
 }
 #update.active.active {
   color: #2196f3;
   text-shadow: 0 0 0 #2196f3, 0 0 6px #2196f3;
+}
+#update.active {
+  animation: updatePulse 2s ease-in-out infinite;
 }
 
 @keyframes updatePulse {

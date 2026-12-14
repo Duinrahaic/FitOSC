@@ -88,23 +88,26 @@
         </dl>
     </DiagnosticsCard>
 
-    <DiagnosticsCard Title="Send to developer" Open="@(_openCard == "Send")" OnToggle="@(() => ToggleCard("Send"))" IconClass="@SendIcon" Status="@SendStatus">
+    <DiagnosticsCard Title="Send to developer" AlwaysOpen="true" IconClass="@SendIcon" Status="@SendStatus">
         <Actions>
-            @if (ValidReceipt is { } receipt && !_sending)
-            {
-                <b class="diagnostics-code" aria-label="Code @string.Join(' ', receipt.Code.ToCharArray())">@receipt.Code</b>
-                <button class="settings-btn icon" type="button" aria-label="@(_copied ? "Copied" : "Copy code")" title="@(_copied ? "Copied" : "Copy code")" @onclick="CopyCode">
-                    <i class="fa-solid @(_copied ? "fa-check" : "fa-copy")" aria-hidden="true"></i>
-                </button>
-            }
-            else
-            {
-                <button class="settings-btn primary" type="button" @onclick="SendDiagnostics" disabled="@_sending">
-                    @(_sending ? "Sending…" : "Send")
-                </button>
-            }
+            <span class="send-slot">
+                @if (ValidReceipt is { } receipt && !_sending)
+                {
+                    <b class="diagnostics-code" aria-label="Code @string.Join(' ', receipt.Code.ToCharArray())">@receipt.Code</b>
+                    <button class="settings-btn icon" type="button" aria-label="@(_copied ? "Copied" : "Copy code")" title="@(_copied ? "Copied" : "Copy code")" @onclick="CopyCode">
+                        <i class="fa-solid @(_copied ? "fa-check" : "fa-copy")" aria-hidden="true"></i>
+                    </button>
+                }
+                else
+                {
+                    <button class="settings-btn primary" type="button" @onclick="SendDiagnostics" disabled="@_sending">
+                        @(_sending ? "Sending…" : "Send")
+                    </button>
+                }
+            </span>
         </Actions>
         <ChildContent>
+            <p class="diag-note">Your logs are anonymized. Only the developer can open them, with the code you get after sending. They expire after 48 hours.</p>
             <div>
                 <h4 class="diag-list-title">Sent</h4>
                 <ul class="diag-list">
@@ -161,11 +164,12 @@
         : ValidReceipt is not null ? "active"
         : string.Empty);
 
-    private string SendStatus => _sending ? "Removing personal details and uploading…"
+    // One line, so the header stays the height of the other cards.
+    private string SendStatus => _sending ? "Anonymizing and uploading…"
         : _sendError is not null ? _sendError
         : ValidReceipt is { } receipt
-            ? $"Give this code to the developer. It expires {DateTimeFormat.Date(receipt.ExpiresAt.LocalDateTime)} {DateTimeFormat.Time(receipt.ExpiresAt.LocalDateTime)}."
-            : "Your logs are anonymized. Only the developer can open them, with the code you get after sending. They expire after 48 hours.";
+            ? $"Code expires {DateTimeFormat.Date(receipt.ExpiresAt.LocalDateTime)} {DateTimeFormat.Time(receipt.ExpiresAt.LocalDateTime)}"
+            : "Not sent";
 
     private DiagnosticsReceipt? ValidReceipt =>
         DiagnosticsService.LastReceipt is { } receipt && receipt.ExpiresAt > DateTimeOffset.Now ? receipt : null;
@@ -222,8 +226,8 @@
         catch (DiagnosticsException ex)
         {
             _sendError = ex.Failure == DiagnosticsFailure.RateLimited
-                ? "Too many sent from this network. Try again in a minute."
-                : "Couldn't send diagnostics. Try again later.";
+                ? "Too many sends. Try again in a minute."
+                : "Couldn't send. Try again later.";
         }
         finally
         {

@@ -436,7 +436,8 @@
     gap: 12px;
     padding: 12px 14px;
 
-    small { margin-top: 2px; }
+    .lab { flex: 1; min-width: 0; }
+    small { margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .device-icon { font-size: 17px; }
   }
 
@@ -455,6 +456,9 @@
   }
 
   .diag-actions { position: relative; z-index: 1; display: flex; align-items: center; gap: 8px; flex: none; }
+
+  // Wide enough for the code and its copy button, so swapping Send for them moves nothing.
+  .send-slot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 116px; }
 
   .diag-icon {
     &.bt { @include statusIcon($bluetooth-color); }
@@ -490,6 +494,7 @@
     &.removed i { color: #8a5a55; }
   }
 
+  .diag-note { grid-column: 1 / -1; margin: 10px 0 2px; color: var(--settings-muted); font-size: 13px; line-height: 1.45; }
   .diag-detail-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; padding: 8px 0 4px; }
   .diagnostics-code { font: 600 18px ui-monospace, Consolas, monospace; letter-spacing: 3px; user-select: all; }
 
