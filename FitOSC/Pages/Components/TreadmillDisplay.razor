@@ -78,9 +78,10 @@
             InvokeAsync(UpdateDisplay);
     }
 
+    // The scene sleeps at exactly zero and needs the first nonzero speed to wake up.
     private bool WalkingChanged(bool enabled, float speed, float horizontal) =>
-        !_sentWalkingState || enabled != _walking || Math.Abs(speed - _speed) > 0.001f
-        || Math.Abs(horizontal - _horizontal) > 0.001f;
+        !_sentWalkingState || enabled != _walking || (speed == 0f) != (_speed == 0f)
+        || Math.Abs(speed - _speed) > 0.001f || Math.Abs(horizontal - _horizontal) > 0.001f;
 
     private async Task UpdateDisplay()
     {

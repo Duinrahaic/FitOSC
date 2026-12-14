@@ -40,6 +40,7 @@
     private HistoryStat _stat = HistoryStat.Distance;
     private bool _idle; // connected, belt stopped, not running or paused, and walking off
     private bool _historyShown;
+    private int _rotationVersion;
     private MeasurementType _units;
     private DotNetObjectReference<SessionHistory>? _callbacks;
 
@@ -66,10 +67,13 @@
             await JS.InvokeVoidAsync("TreadmillDisplay.setHistoryCallbacks", _callbacks);
         }
 
-        if (!Visible && !_historyShown) return;
-        _historyShown = Visible;
+        var visible = Visible;
+        if (!visible && !_historyShown) return;
+        if (visible != _historyShown) _rotationVersion++;
+        _historyShown = visible;
         var selected = Selected();
-        await JS.InvokeVoidAsync("TreadmillDisplay.setHistory", Columns(_sessions), selected is null ? -1 : _sessions.IndexOf(selected), Visible);
+        await JS.InvokeVoidAsync("TreadmillDisplay.setHistory", Columns(_sessions),
+            selected is null ? -1 : _sessions.IndexOf(selected), _historyShown, _rotationVersion);
     }
 
     private List<HistoryColumn> Columns(List<TreadmillSession> window)
@@ -95,12 +99,17 @@
         }
     });
 
-    private void PickStat(HistoryStat stat) => _stat = stat;
+    private void PickStat(HistoryStat stat)
+    {
+        _stat = stat;
+        _rotationVersion++;
+    }
 
     [JSInvokable]
-    public Task Rotate() => InvokeAsync(() =>
+    public Task Rotate(int rotationVersion) => InvokeAsync(() =>
     {
-        if (!Visible)
+        // A rotation can already be in flight when the user picks a stat.
+        if (!Visible || rotationVersion != _rotationVersion)
             return;
 
         // Skip stats no session in the row has, like heart rate without a monitor

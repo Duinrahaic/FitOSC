@@ -40,7 +40,7 @@ window.TreadmillDisplay = {
 
     // Session history: a column per recent session, raised while the belt is idle.
     // SessionHistory.razor supplies the columns; the scene draws and animates them.
-    history: { columns: [], selected: -1, visible: false },
+    history: { columns: [], selected: -1, visible: false, rotationVersion: 0 },
     historyCallbacks: null,
     historyBars: [],
     historyGlow: null,
@@ -377,7 +377,7 @@ window.TreadmillDisplay = {
         this.buildHistoryColumns();
     },
 
-    createHistoryColumn: function() {
+    createHistoryColumn: function(index) {
         const group = new THREE.Group();
 
         // Unit box standing on the ground; scaled to its width and height each frame
@@ -413,6 +413,7 @@ window.TreadmillDisplay = {
         const hitGeometry = new THREE.BoxGeometry(1.8, 1, 1.3);
         hitGeometry.translate(0, 0.5, 0);
         const hit = new THREE.Mesh(hitGeometry, new THREE.MeshBasicMaterial({ visible: false }));
+        hit.userData.columnIndex = index;
         group.add(hit);
 
         group.visible = false;
@@ -438,8 +439,8 @@ window.TreadmillDisplay = {
             bar.date.remove();
         });
 
-        this.historyBars = this.history.columns.map(() => this.createHistoryColumn());
-        this.historyHits = this.historyBars.map(bar => bar.hit);
+        this.historyBars = this.history.columns.map((_, i) => this.createHistoryColumn(i));
+        this.historyHits.length = 0;
         this.historyIntersections.length = 0;
         this.historyHovered = -1;
         this.syncHistoryLabels();
@@ -454,10 +455,11 @@ window.TreadmillDisplay = {
     },
 
     // columns: oldest first, each { height (0-1 of the tallest), value, date, time }
-    setHistory: function(columns, selected, visible) {
+    setHistory: function(columns, selected, visible, rotationVersion) {
         const countChanged = columns.length !== this.history.columns.length;
-        if (visible) this.nextRotation = performance.now() + this.rotationInterval;
-        this.history = { columns, selected, visible };
+        if (visible && rotationVersion !== this.history.rotationVersion)
+            this.nextRotation = performance.now() + this.rotationInterval;
+        this.history = { columns, selected, visible, rotationVersion };
         this.historyDirty = true;
 
         if (!this.renderer) return;
@@ -481,7 +483,7 @@ window.TreadmillDisplay = {
             this.historyIntersections.length = 0;
             this.historyRaycaster.intersectObjects(this.historyHits, false, this.historyIntersections);
             const hit = this.historyIntersections[0];
-            if (hit) this.historyHovered = this.historyHits.indexOf(hit.object);
+            if (hit) this.historyHovered = hit.object.userData.columnIndex;
         }
         this.renderer.domElement.style.cursor = this.historyHovered >= 0 ? 'pointer' : '';
         this.historyBars.forEach((bar, i) => {
@@ -498,7 +500,7 @@ window.TreadmillDisplay = {
     updateHistory: function(now, deltaTime) {
         if (this.history.visible && !this.historyHeld && now >= this.nextRotation) {
             this.nextRotation = now + this.rotationInterval;
-            this.historyCallbacks?.invokeMethodAsync('Rotate');
+            this.historyCallbacks?.invokeMethodAsync('Rotate', this.history.rotationVersion);
         }
 
         if (this.historyDirty) this.layoutHistory(deltaTime);
@@ -536,6 +538,7 @@ window.TreadmillDisplay = {
             element.style.top = `${(1 - point.y) / 2 * height}px`;
         };
 
+        this.historyHits.length = 0;
         this.historyBars.forEach((bar, i) => {
             const columnHeight = this.history.visible ? Math.max(0.05, this.history.columns[i].height) * this.historyMaxHeight : 0;
             bar.height = approach(bar.height, columnHeight);
@@ -544,6 +547,7 @@ window.TreadmillDisplay = {
             bar.group.position.set(x, 0, 0);
             bar.group.scale.set(spacing * 0.54, Math.max(bar.height, 0.001), 1);
             bar.group.visible = bar.height > 0.005;
+            if (bar.group.visible) this.historyHits.push(bar.hit);
             bar.hit.scale.y = Math.max(1, 0.8 / Math.max(bar.height, 0.001));
 
             bar.group.updateMatrixWorld();
@@ -659,7 +663,7 @@ window.TreadmillDisplay = {
         this.isWalkingModeEnabled = false;
         this.speed = this.targetSpeed = this.horizontal = this.targetHorizontal = this.gridOffset = 0;
         this.prevHorizontal = null;
-        this.history = { columns: [], selected: -1, visible: false };
+        this.history = { columns: [], selected: -1, visible: false, rotationVersion: 0 };
         this.historyBars.length = this.historyHits.length = this.historyIntersections.length = 0;
         this.historyCallbacks = this.historyGlow = this.historyLabels = this.historyPointer = null;
         this.historyRaycaster.camera = null;
