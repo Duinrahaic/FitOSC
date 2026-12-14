@@ -62,7 +62,7 @@
 
     <DiagnosticsCard Title="OSC" Open="@(_openCard == "OSC")" OnToggle="@(() => ToggleCard("OSC"))" IconClass="@InterfaceIcon(AppInterface.OSC)" Status="@GetStatus(AppInterface.OSC).ToString()">
         <dl>
-            <dt>Target</dt><dd>@OscTarget</dd>
+            <dt>Target</dt><dd>@(OscService.IsConnected && OscService.Target is { } target ? target.ToString() : "—")</dd>
         </dl>
         <dl>
             <dt>Listening port</dt><dd>@(OscService.ListeningPort?.ToString() ?? "—")</dd>
@@ -183,15 +183,6 @@
         : $"{_appState.Walking.Mode} · {(IsJoystickOutput ? "Joystick" : "OSC")}";
 
     private string VrStatus => FitOSC.App.DisableVR ? "Off (started with --no-vr)" : GetStatus(AppInterface.VR).ToString();
-
-    private string OscTarget
-    {
-        get
-        {
-            var osc = ConfigService.GetConfiguration().Osc;
-            return osc.IpAddress is { } ip ? $"{ip}:{osc.Port?.ToString() ?? "auto"}" : "Auto-discovered";
-        }
-    }
 
     private bool HasControllers => _controllerInfo is { } info && (info.LeftConnected || info.RightConnected);
 
