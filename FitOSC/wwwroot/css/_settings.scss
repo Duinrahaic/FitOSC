@@ -9,6 +9,7 @@
   --settings-line: #2a2a2a;
   --settings-line-strong: #3a3a3a;
   --settings-text: #e8e8e8;
+  --settings-subhead: #cfcfcf;
   --settings-muted: #9e9e9e;
   --settings-faint: #767676;
   --settings-accent: #{$color-accent};
@@ -197,7 +198,7 @@
   .w-md { width: 190px; }
 
   .field { display: grid; gap: 4px; min-width: 0; }
-  .field > label { font-size: 12.5px; color: #cfcfcf; font-weight: 500; }
+  .field > label { font-size: 12.5px; color: var(--settings-subhead); font-weight: 500; }
   .pair { display: grid; grid-template-columns: minmax(0, 1fr) 100px; gap: 12px; }
   .trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
   .actions { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -429,7 +430,7 @@
   .diag-card { margin-top: 8px; background: var(--settings-group); border-radius: 8px; }
   .diagnostics-head + .diag-card { margin-top: 12px; }
   .diag-card.always-open { margin-top: 16px; }
-  .diag-card.always-open .diag-detail { padding-bottom: 16px; }
+  .diag-card.always-open .diag-detail { padding-bottom: 14px; }
 
   .diag-sum {
     position: relative;
@@ -484,7 +485,7 @@
     border-top: 1px solid var(--settings-line);
   }
 
-  .diag-list-title { margin: 12px 0 6px; color: #cfcfcf; font-size: 12.5px; font-weight: 600; }
+  .diag-list-title { margin: 12px 0 6px; color: var(--settings-subhead); font-size: 13px; font-weight: 600; }
 
   .diag-list {
     margin: 0;
@@ -496,7 +497,7 @@
     i { flex: none; width: 16px; color: var(--settings-faint); font-size: 12px; line-height: 17.5px; text-align: center; }
   }
 
-  .diag-note { grid-column: 1 / -1; margin: 10px 0 4px; color: color-mix(in srgb, var(--settings-text) 30%, var(--settings-muted)); font-size: 13px; line-height: 1.45; }
+  .diag-note { grid-column: 1 / -1; margin: 12px 0 4px; color: color-mix(in srgb, var(--settings-text) 30%, var(--settings-muted)); font-size: 13px; line-height: 1.45; }
   // The code is its own copy button: a field-like box with the copy icon inside. Copying pops a check and flashes the border.
   .diagnostics-code {
     display: inline-flex;
@@ -521,7 +522,7 @@
 
     &.copied {
       border-color: var(--settings-ok);
-      background: color-mix(in srgb, var(--settings-ok) 12%, var(--settings-bg));
+      background: color-mix(in srgb, var(--settings-ok) 16%, var(--settings-bg));
       i { color: var(--settings-ok); animation: copyPop 0.35s cubic-bezier(0.3, 1.6, 0.5, 1); }
     }
   }

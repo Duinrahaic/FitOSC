@@ -1563,6 +1563,7 @@ html .app main {
   --settings-line: #2a2a2a;
   --settings-line-strong: #3a3a3a;
   --settings-text: #e8e8e8;
+  --settings-subhead: #cfcfcf;
   --settings-muted: #9e9e9e;
   --settings-faint: #767676;
   --settings-accent: #2196f3;
@@ -1798,7 +1799,7 @@ html .app main {
 }
 .settings-window .field > label {
   font-size: 12.5px;
-  color: #cfcfcf;
+  color: var(--settings-subhead);
   font-weight: 500;
 }
 .settings-window .pair {
@@ -2224,7 +2225,7 @@ html .app main {
   margin-top: 16px;
 }
 .settings-window .diag-card.always-open .diag-detail {
-  padding-bottom: 16px;
+  padding-bottom: 14px;
 }
 .settings-window .diag-sum {
   position: relative;
@@ -2358,8 +2359,8 @@ html .app main {
 }
 .settings-window .diag-list-title {
   margin: 12px 0 6px;
-  color: #cfcfcf;
-  font-size: 12.5px;
+  color: var(--settings-subhead);
+  font-size: 13px;
   font-weight: 600;
 }
 .settings-window .diag-list {
@@ -2386,7 +2387,7 @@ html .app main {
 }
 .settings-window .diag-note {
   grid-column: 1/-1;
-  margin: 10px 0 4px;
+  margin: 12px 0 4px;
   color: color-mix(in srgb, var(--settings-text) 30%, var(--settings-muted));
   font-size: 13px;
   line-height: 1.45;
@@ -2429,7 +2430,7 @@ html .app main {
 }
 .settings-window .diagnostics-code.copied {
   border-color: var(--settings-ok);
-  background: color-mix(in srgb, var(--settings-ok) 12%, var(--settings-bg));
+  background: color-mix(in srgb, var(--settings-ok) 16%, var(--settings-bg));
 }
 .settings-window .diagnostics-code.copied i {
   color: var(--settings-ok);
