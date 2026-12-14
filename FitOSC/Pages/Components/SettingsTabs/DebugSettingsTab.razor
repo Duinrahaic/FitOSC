@@ -165,7 +165,7 @@
         : _sendError is not null ? _sendError
         : ValidReceipt is { } receipt
             ? $"Give this code to the developer. It expires {DateTimeFormat.Date(receipt.ExpiresAt.LocalDateTime)} {DateTimeFormat.Time(receipt.ExpiresAt.LocalDateTime)}."
-            : "Send your logs to the developers. This information is only shared with the developer and is anonymized. Once sent, a code will be shown so you can grant the developer access to the logs. The logs will expire after 48 hours.";
+            : "Your logs are anonymized. Only the developer can open them, with the code you get after sending. They expire after 48 hours.";
 
     private DiagnosticsReceipt? ValidReceipt =>
         DiagnosticsService.LastReceipt is { } receipt && receipt.ExpiresAt > DateTimeOffset.Now ? receipt : null;
