@@ -70,7 +70,17 @@
     }
 
     // AppState throttles telemetry. Three.js interpolates between changes on its own frame clock.
-    private void HandleAppStateUpdated(AppStateInfo _) => InvokeAsync(UpdateDisplay);
+    private void HandleAppStateUpdated(AppStateInfo state)
+    {
+        var walking = state.Walking;
+        if (_isManualOverride != walking.IsManualOverride ||
+            WalkingChanged(walking.Mode != WalkingMode.Disabled, walking.Velocity, walking.Horizontal))
+            InvokeAsync(UpdateDisplay);
+    }
+
+    private bool WalkingChanged(bool enabled, float speed, float horizontal) =>
+        !_sentWalkingState || enabled != _walking || Math.Abs(speed - _speed) > 0.001f
+        || Math.Abs(horizontal - _horizontal) > 0.001f;
 
     private async Task UpdateDisplay()
     {
@@ -86,9 +96,7 @@
         var enabled = AppStateService.CurrentWalkingMode != WalkingMode.Disabled;
         var speed = AppStateService.LatestWalkingVelocity;
         var horizontal = AppStateService.LatestWalkingHorizontal;
-        if (_sentWalkingState && enabled == _walking && Math.Abs(speed - _speed) <= 0.001f
-            && Math.Abs(horizontal - _horizontal) <= 0.001f)
-            return;
+        if (!WalkingChanged(enabled, speed, horizontal)) return;
 
         _walking = enabled;
         _speed = speed;
