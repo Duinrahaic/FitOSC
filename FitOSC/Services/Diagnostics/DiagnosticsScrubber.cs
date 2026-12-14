@@ -49,7 +49,8 @@ public sealed partial class DiagnosticsScrubber
             literals[secret!.Trim()] = Removed;
         foreach (var host in hosts.Where(value => !string.IsNullOrWhiteSpace(value)).Select(value => value!.Trim()))
         {
-            if (!Ipv4().IsMatch(host))
+            // A name that only contains an address, such as alice-192.168.1.2.local, is still a name.
+            if (Ipv4().Match(host) is not { Success: true } address || address.Length != host.Length)
                 literals[host] = HostPlaceholder(host);
         }
         _literals = literals;
