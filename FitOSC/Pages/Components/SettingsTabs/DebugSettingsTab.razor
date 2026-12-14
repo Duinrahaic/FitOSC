@@ -104,7 +104,7 @@
             </button>
         </div>
         <p class="note">
-            Sends your latest FitOSC log, your settings, walk history and PC details to the FitOSC developer. Keys, your Windows and PC names, and parts of network and Bluetooth addresses are removed. Deleted after 48 hours.
+            Sends the FitOSC developer your latest log, settings, walk history, and Windows and app versions. Removes keys, Windows username, PC name, and parts of network and Bluetooth addresses. Deleted after 48 hours.
             @if (ValidReceipt is { } expiring)
             {
                 @($" Code expires {DateTimeFormat.Date(expiring.ExpiresAt.LocalDateTime)} {DateTimeFormat.Time(expiring.ExpiresAt.LocalDateTime)}.")
