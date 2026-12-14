@@ -4,6 +4,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.Json;
 using FitOSC.Services.Configuration;
 
 namespace FitOSC.Services.Diagnostics;
@@ -41,52 +42,92 @@ public sealed class DiagnosticsService(ILogger<DiagnosticsService> logger, Confi
 
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(60) };
 
-    /// <summary>The last bundle sent since FitOSC started, so its code stays on screen after Settings is closed.</summary>
-    public DiagnosticsReceipt? LastReceipt { get; private set; }
+    private readonly object _gate = new();
+    private DiagnosticsReceipt? _receipt;
+    private Timer? _expiry;
+
+    /// <summary>Raised when a send starts or ends and when the receipt expires.</summary>
+    public event Action? Changed;
+
+    public bool IsSending { get; private set; }
+
+    /// <summary>Why the last send failed, or null when it succeeded or is still running.</summary>
+    public DiagnosticsFailure? LastFailure { get; private set; }
+
+    /// <summary>
+    /// The last bundle sent since FitOSC started, until the server deletes it, so its code stays on screen after
+    /// Settings is closed.
+    /// </summary>
+    public DiagnosticsReceipt? Receipt => _receipt is { } receipt && receipt.ExpiresAt > DateTimeOffset.Now ? receipt : null;
 
     private static string DataFolder => Path.GetDirectoryName(ConfigurationService.ConfigFilePath)!;
 
-    public async Task<DiagnosticsReceipt> SendAsync(CancellationToken cancellationToken = default)
+    /// <summary>Sends a bundle, unless one is already being sent. The outcome is in <see cref="Receipt"/> and <see cref="LastFailure"/>.</summary>
+    public async Task SendAsync()
     {
-        var bundle = await Task.Run(CreateBundle, cancellationToken);
+        lock (_gate)
+        {
+            if (IsSending)
+                return;
+            IsSending = true;
+            LastFailure = null;
+        }
+        Changed?.Invoke();
+
+        try
+        {
+            var receipt = await UploadAsync();
+            _receipt = receipt;
+            _expiry?.Dispose();
+            var untilExpiry = receipt.ExpiresAt - DateTimeOffset.Now;
+            // Clears this receipt rather than rechecking the time, which a timer that fires a little early would still pass.
+            _expiry = new Timer(_ =>
+            {
+                Interlocked.CompareExchange(ref _receipt, null, receipt);
+                Changed?.Invoke();
+            }, null, untilExpiry > TimeSpan.Zero ? untilExpiry : TimeSpan.Zero, Timeout.InfiniteTimeSpan);
+        }
+        // A config or log that can't be read, an unreachable or timed-out endpoint, or a malformed reply.
+        catch (Exception ex) when (ex is DiagnosticsException or IOException or UnauthorizedAccessException
+                                       or HttpRequestException or TaskCanceledException or JsonException)
+        {
+            logger.LogWarning(ex, "Could not send diagnostics");
+            LastFailure = ex is DiagnosticsException diagnostics ? diagnostics.Failure : DiagnosticsFailure.Failed;
+        }
+        finally
+        {
+            IsSending = false;
+            Changed?.Invoke();
+        }
+    }
+
+    private async Task<DiagnosticsReceipt> UploadAsync()
+    {
+        var bundle = await Task.Run(CreateBundle);
         var endpoint = new Uri(new Uri(BaseUrl), "api/diagnostics");
 
         using var content = new ByteArrayContent(bundle);
         content.Headers.ContentType = new MediaTypeHeaderValue("application/zip");
+        using var response = await Http.PostAsync(endpoint, content);
 
-        HttpResponseMessage response;
-        try
+        if (response.StatusCode == HttpStatusCode.TooManyRequests)
+            throw new DiagnosticsException(DiagnosticsFailure.RateLimited, "Too many diagnostics bundles were sent in the last minute.");
+
+        if (response.StatusCode != HttpStatusCode.Created)
         {
-            response = await Http.PostAsync(endpoint, content, cancellationToken);
-        }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
-        {
-            logger.LogWarning(ex, "Could not reach the diagnostics endpoint {Endpoint}", endpoint);
-            throw new DiagnosticsException(DiagnosticsFailure.Failed, "The diagnostics endpoint could not be reached.", ex);
+            var body = await response.Content.ReadAsStringAsync();
+            logger.LogWarning("The diagnostics endpoint rejected a {Size} byte bundle with {Status}: {Body}",
+                bundle.Length, (int)response.StatusCode, body);
+            throw new DiagnosticsException(DiagnosticsFailure.Failed, $"The diagnostics endpoint returned {(int)response.StatusCode}.");
         }
 
-        using (response)
-        {
-            if (response.StatusCode == HttpStatusCode.TooManyRequests)
-                throw new DiagnosticsException(DiagnosticsFailure.RateLimited, "Too many diagnostics bundles were sent in the last minute.");
+        var receipt = await response.Content.ReadFromJsonAsync<UploadResponse>();
+        if (receipt is not { Code.Length: > 0 })
+            throw new DiagnosticsException(DiagnosticsFailure.Failed, "The diagnostics endpoint returned no code.");
 
-            if (response.StatusCode != HttpStatusCode.Created)
-            {
-                var body = await response.Content.ReadAsStringAsync(cancellationToken);
-                logger.LogWarning("The diagnostics endpoint rejected a {Size} byte bundle with {Status}: {Body}",
-                    bundle.Length, (int)response.StatusCode, body);
-                throw new DiagnosticsException(DiagnosticsFailure.Failed, $"The diagnostics endpoint returned {(int)response.StatusCode}.");
-            }
-
-            var receipt = await response.Content.ReadFromJsonAsync<UploadResponse>(cancellationToken);
-            if (receipt is not { Code.Length: > 0 })
-                throw new DiagnosticsException(DiagnosticsFailure.Failed, "The diagnostics endpoint returned no code.");
-
-            logger.LogInformation("Sent a {Size} byte diagnostics bundle as {Code}, kept until {ExpiresAt:u}",
-                bundle.Length, receipt.Code, receipt.ExpiresAt);
-            LastReceipt = new DiagnosticsReceipt(receipt.Code, receipt.ExpiresAt);
-            return LastReceipt;
-        }
+        logger.LogInformation("Sent a {Size} byte diagnostics bundle as {Code}, kept until {ExpiresAt:u}",
+            bundle.Length, receipt.Code, receipt.ExpiresAt);
+        return new DiagnosticsReceipt(receipt.Code, receipt.ExpiresAt);
     }
 
     private static string BaseUrl =>
