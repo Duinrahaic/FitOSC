@@ -2273,10 +2273,10 @@ html .app main {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 12px;
+  gap: 8px;
 }
 .settings-window .send-btn {
-  min-width: 92px;
+  min-width: 100px;
 }
 .settings-window .diag-icon.bt {
   color: rgb(0%, 28.9411764706%, 60%);
@@ -2354,7 +2354,7 @@ html .app main {
   border-top: 1px solid var(--settings-line);
 }
 .settings-window .diag-list-title {
-  margin: 12px 0 4px;
+  margin: 12px 0 6px;
   color: var(--settings-text);
   font-size: 12.5px;
   font-weight: 600;
@@ -2368,7 +2368,7 @@ html .app main {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  padding: 2px 0;
+  padding: 1px 0;
   color: var(--settings-muted);
   font-size: 13px;
   line-height: 1.45;
@@ -2383,8 +2383,8 @@ html .app main {
 }
 .settings-window .diag-note {
   grid-column: 1/-1;
-  margin: 10px 0 6px;
-  color: var(--settings-muted);
+  margin: 10px 0 4px;
+  color: color-mix(in srgb, var(--settings-text) 30%, var(--settings-muted));
   font-size: 13px;
   line-height: 1.45;
 }
@@ -2395,8 +2395,8 @@ html .app main {
   height: 34px;
   padding: 0 11px 0 12px;
   color: var(--settings-text);
-  font: 600 17px ui-monospace, Consolas, monospace;
-  background: var(--settings-field);
+  font: 600 16px ui-monospace, Consolas, monospace;
+  background: var(--settings-bg);
   border: 1px solid var(--settings-line-strong);
   border-radius: 6px;
   box-sizing: border-box;
@@ -2404,13 +2404,13 @@ html .app main {
   transition: border-color 0.25s;
 }
 .settings-window .diagnostics-code span {
-  letter-spacing: 2px;
-  margin-right: -2px;
+  letter-spacing: 1.5px;
+  margin-right: -1.5px;
 }
 .settings-window .diagnostics-code i {
   width: 14px;
   color: var(--settings-muted);
-  font-size: 13px;
+  font-size: 14px;
   text-align: center;
   transition: color 0.15s;
 }

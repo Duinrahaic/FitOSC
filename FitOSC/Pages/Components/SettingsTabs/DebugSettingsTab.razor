@@ -99,14 +99,14 @@
                     </button>
                 }
                 <button class="settings-btn send-btn @(ValidReceipt is null ? "primary" : null)" type="button" @onclick="SendDiagnostics" disabled="@_sending">
-                    @(_sending ? "Sending…" : "Send")
+                    @(_sending ? "Sending…" : ValidReceipt is null ? "Send" : "Send again")
                 </button>
             </span>
         </Actions>
         <ChildContent>
             <p class="diag-note">Your logs are anonymized. Only the developer can open them, with the code you get after sending. They expire after 48 hours.</p>
             <div>
-                <h4 class="diag-list-title">Sent</h4>
+                <h4 class="diag-list-title">Included</h4>
                 <ul class="diag-list">
                     <li><i class="fa-solid fa-file-lines" aria-hidden="true"></i>Latest log</li>
                     <li><i class="fa-solid fa-gear" aria-hidden="true"></i>Settings</li>
