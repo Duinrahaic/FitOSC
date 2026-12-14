@@ -3,30 +3,35 @@
 @inject AppStateService AppState
 @implements IDisposable
 
-<div class="treadmill-info-box-item @(_enabled ? "" : "disabled")">
+@{
+    lock (_displayLock)
+        _lastDisplay = ReadDisplay();
+}
+<div class="treadmill-info-box-item @(_lastDisplay.Enabled ? "" : "disabled")">
     <div class="treadmill-info-box-value">
-        @if(!_enabled)
+        @if (!_lastDisplay.Enabled)
         {
             @("--")
         }
         else if (Property == TreadmillTelemetryProperty.InstantaneousPace)
         {
-            if(_duration.Hours > 0)
+            var duration = TimeSpan.FromSeconds((double)_lastDisplay.Value);
+            if (duration.Hours > 0)
             {
-                @_duration.ToString(@"h\:mm\:ss")
+                @duration.ToString(@"h\:mm\:ss")
             }
             else
             {
-                @(_duration.ToString(@"mm\:ss"))
+                @(duration.ToString(@"mm\:ss"))
             }
         }
         else
         {
-            @_value.ToString(ValueFormat)
+            @_lastDisplay.Value.ToString(ValueFormat)
         }
     </div>
     <div class="treadmill-info-box-title">
-        @_unit
+        @_lastDisplay.Unit
     </div>
 </div>
 
@@ -37,45 +42,32 @@
     [Parameter]
     public string ValueFormat { get; set; } = "0.0";
 
-    private bool _enabled = false;
-    private decimal _value = 0m;
-    private string _unit = "MPH";
-    private decimal _rawValue;
-    private MeasurementType _units;
-    private TimeSpan _duration = TimeSpan.Zero;
+    private readonly object _displayLock = new();
+    private (bool Enabled, string Unit, decimal Value) _lastDisplay = (false, "MPH", 0m);
     
     protected override void OnInitialized()
     {
-        UpdateDisplay();
         AppState.AppStateUpdated += AppStateOnAppStateUpdated;
     }
 
-    private void AppStateOnAppStateUpdated(AppStateInfo _) => InvokeAsync(UpdateDisplay);
+    private void AppStateOnAppStateUpdated(AppStateInfo _)
+    {
+        lock (_displayLock)
+        {
+            if (ReadDisplay() == _lastDisplay) return;
+        }
+        InvokeAsync(StateHasChanged);
+    }
 
-    private void UpdateDisplay()
+    private (bool Enabled, string Unit, decimal Value) ReadDisplay()
     {
         var data = AppState.LatestData?.GetTelemetryValue(Property);
         if (data is null)
-        {
-            if (!_enabled) return;
-            _enabled = false;
-        }
-        else
-        {
-            var units = AppState.Units;
-            var unit = units == MeasurementType.Metric || string.IsNullOrEmpty(data.ImperialUnit) ? data.MetricUnit : data.ImperialUnit;
-            if (_enabled == data.Enabled && _rawValue == data.Value && _units == units && _unit == unit)
-                return;
+            return (false, _lastDisplay.Unit, 0m);
 
-            _enabled = data.Enabled;
-            _rawValue = data.Value;
-            _units = units;
-            _unit = unit;
-            _value = units == MeasurementType.Metric ? data.AsMetric().Value : data.AsImperial().Value;
-            if (Property == TreadmillTelemetryProperty.InstantaneousPace)
-                _duration = TimeSpan.FromSeconds((double)_value);
-        }
-        StateHasChanged();
+        var metric = AppState.Units == MeasurementType.Metric;
+        var unit = metric || string.IsNullOrEmpty(data.ImperialUnit) ? data.MetricUnit : data.ImperialUnit;
+        return (data.Enabled, unit, metric ? data.GetMetricValue() : data.GetImperialValue());
     }
     
     public void Dispose()
