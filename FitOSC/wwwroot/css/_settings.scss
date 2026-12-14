@@ -1,4 +1,4 @@
-// Settings window: vertical section menu, one scrolling page, Save/Cancel footer.
+// Settings window: vertical section menu, one scrolling page, and a Save/Cancel footer under the page.
 // Every rule is scoped to .settings-window so the shared modal and onboarding styles stay untouched.
 
 .settings-window {
@@ -23,7 +23,7 @@
   width: min(700px, calc(100vw - 16px));
   height: min(760px, calc(100vh - 16px));
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr);
   overflow: hidden;
   font: 14px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
   color: var(--settings-text);
@@ -48,11 +48,13 @@
   .settings-body {
     display: grid;
     grid-template-columns: 156px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
     min-height: 0;
   }
 
   // Vertical section menu
   .settings-menu {
+    grid-row: 1 / -1;
     display: flex;
     flex-direction: column;
     gap: 2px;
@@ -102,11 +104,13 @@
     }
   }
 
+  // As tall as the footer beside it (34px buttons, 10px padding, 1px border), so their top edges line up.
   .settings-version {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
+    min-height: 55px;
     margin: auto -8px -12px;
     padding: 12px 20px;
     border-top: 1px solid var(--settings-line);
@@ -575,6 +579,7 @@
 
   // Footer
   .settings-foot {
+    grid-column: 2;
     display: flex;
     align-items: center;
     gap: 8px;
