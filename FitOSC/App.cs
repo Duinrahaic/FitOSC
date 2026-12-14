@@ -1,0 +1,88 @@
+using FitOSC.Services;
+using FitOSC.Services.Configuration;
+using FitOSC.Services.SteamVRDriver;
+using FitOSC.Services.Treadmill;
+using Photino.Blazor;
+using PhotinoX.App;
+using Serilog;
+
+namespace FitOSC;
+
+internal static class App
+{
+    public static bool DisableVR { get; private set; }
+
+    public static void Run(string[] args)
+    {
+        DisableVR = args.Contains("--no-vr", StringComparer.OrdinalIgnoreCase);
+
+        try
+        {
+            var builder = PhotinoBlazorAppExtensions.CreateBuilder(new PhotinoAppOptions
+            {
+                Args = args,
+                ContentRootPath = AppContext.BaseDirectory,
+                WebRootPath = "wwwroot"
+            });
+            builder.Logging.RegisterLogger();
+            builder.Services.RegisterServices();
+            builder.RootComponents.Add<Main>("#app");
+            var app = builder.Build();
+            var user = app.Services.GetRequiredService<ConfigurationService>().GetConfiguration().User;
+            var window = app.MainWindow;
+            window.SetTitle("FitOSC")
+                .SetSize(700, 800)
+                .SetResizable(false)
+                .SetIconFile(Path.Combine(AppContext.BaseDirectory, "Assets", "icon.ico"))
+                .SetMediaAutoplayEnabled(true)
+                .SetJavascriptClipboardAccessEnabled(true)
+                .SetDevToolsEnabled(true)
+                .SetContextMenuEnabled(false)
+                .SetZoomEnabled(false);
+            WindowsWindow.Configure(window, user.UseHardwareAcceleration);
+            // Validate driver registrations before the first connection.
+            _ = TreadmillDrivers.All;
+            try
+            {
+                Task.Run(async () =>
+                {
+                    foreach (var service in app.Services.GetServices<IHostedService>())
+                        await service.StartAsync(CancellationToken.None);
+                }).GetAwaiter().GetResult();
+                Environment.ExitCode = app.Run();
+            }
+            finally
+            {
+                Disconnect(app.Services);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Fatal(ex, "FitOSC failed");
+            Console.Error.WriteLine(ex);
+            WindowsWindow.ShowError(ex.ToString());
+            Environment.ExitCode = 1;
+        }
+        finally
+        {
+            Log.CloseAndFlush();
+        }
+
+        // Native VR polling and the host live for the process lifetime. Keep shutdown bounded.
+        Environment.Exit(Environment.ExitCode);
+    }
+
+    private static void Disconnect(IServiceProvider services)
+    {
+        // A stalled treadmill link must not keep the app open.
+        var treadmill = services.GetRequiredService<TreadmillManager>();
+        try
+        {
+            Task.Run(treadmill.DisconnectAsync).Wait(TimeSpan.FromSeconds(3));
+        }
+        finally
+        {
+            services.GetRequiredService<SteamVRDriverService>().Shutdown();
+        }
+    }
+}

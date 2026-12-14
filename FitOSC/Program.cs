@@ -26,7 +26,7 @@ internal class Program
             return;
         }
 
-        SetupClient.Start(args);
+        App.Run(args);
         globalMutex.Close();
     }
 }

@@ -1,77 +1,42 @@
-﻿using System.Collections.Concurrent;
-using Microsoft.Web.WebView2.Core;
+using System.Threading.Channels;
 using Serilog.Core;
 using Serilog.Events;
 
 namespace FitOSC.Services.Logger;
 
-public class WebViewSink() : ILogEventSink
+public sealed class WebViewSink : ILogEventSink
 {
-    private CoreWebView2? _webView;
-    private readonly ConcurrentQueue<LogEvent> _buffer = new();
-    private volatile bool _isReady = false;
-    private const int MaxBufferSize = 500; // Prevent unbounded memory growth
-
-    public void AttachWebView(CoreWebView2 webView)
-    {
-        _webView = webView;
-        _isReady = true;
-
-        // Flush buffered logs
-        while (_buffer.TryDequeue(out var logEvent))
+    // Bound startup and stalled-renderer logs without retaining full events or the native window.
+    private readonly Channel<(string Level, string Line)> _lines =
+        Channel.CreateBounded<(string, string)>(new BoundedChannelOptions(500)
         {
-            EmitToWebView(logEvent);
-        }
-    }
-    
-    private void EmitToWebView(LogEvent logEvent)
-    {
-        if (_webView == null) return;
+            FullMode = BoundedChannelFullMode.DropOldest
+        });
 
-        string level = logEvent.Level switch
+    public ChannelReader<(string Level, string Line)> Lines => _lines.Reader;
+
+    public void Emit(LogEvent logEvent)
+    {
+        var level = logEvent.Level switch
         {
-            LogEventLevel.Verbose => "debug",
-            LogEventLevel.Debug => "debug",
+            LogEventLevel.Verbose or LogEventLevel.Debug => "debug",
             LogEventLevel.Information => "info",
             LogEventLevel.Warning => "warn",
-            LogEventLevel.Error => "error",
-            LogEventLevel.Fatal => "error",
+            LogEventLevel.Error or LogEventLevel.Fatal => "error",
             _ => "log"
         };
 
-        string message = logEvent.RenderMessage();
+        var message = logEvent.RenderMessage();
         if (logEvent.Exception is not null)
             message += $" | Exception: {logEvent.Exception}";
 
-        string source = "General";
+        var source = "General";
         if (logEvent.Properties.TryGetValue("SourceContext", out var context))
         {
             var fullName = context.ToString().Trim('"');
-            source = fullName.Split('.').Last();
+            source = fullName[(fullName.LastIndexOf('.') + 1)..];
         }
 
-        // Serialized as a JSON string so line breaks, such as in stack traces, cannot break the script and drop the line.
-        var line = System.Text.Json.JsonSerializer.Serialize($"{logEvent.Timestamp:HH:mm:ss.fff} [{source}] {message}");
-        string script = $"console.{level}({line});";
-
-        _ = _webView.ExecuteScriptAsync(script);
-    }
-    
-    public void Emit(LogEvent logEvent)
-    {
-        if (_isReady && _webView != null)
-        {
-            EmitToWebView(logEvent);
-        }
-        else
-        {
-            // Drop oldest logs if buffer is full to prevent unbounded memory growth
-            while (_buffer.Count >= MaxBufferSize)
-            {
-                _buffer.TryDequeue(out _);
-            }
-            _buffer.Enqueue(logEvent);
-        }
+        _lines.Writer.TryWrite((level, $"{logEvent.Timestamp:HH:mm:ss.fff} [{source}] {message}"));
     }
 }
-
