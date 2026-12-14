@@ -336,10 +336,19 @@ namespace FitOSC.Utilities.BLE
                             candidate.Uuid == uuid && candidate.CharacteristicProperties.HasFlag(GattCharacteristicProperties.Read));
                         if (characteristic == null)
                             continue;
-                        using var timeout = new CancellationTokenSource(DeviceInformationReadTimeout);
-                        var read = await characteristic.ReadValueAsync(BluetoothCacheMode.Uncached).AsTask(timeout.Token);
-                        if (read.Status == GattCommunicationStatus.Success)
-                            information.Add((uuid, read.Value.ToArray()));
+                        // A field that fails or doesn't answer ends the reads; what was already read is still logged.
+                        try
+                        {
+                            using var timeout = new CancellationTokenSource(DeviceInformationReadTimeout);
+                            var read = await characteristic.ReadValueAsync(BluetoothCacheMode.Uncached).AsTask(timeout.Token);
+                            if (read.Status == GattCommunicationStatus.Success)
+                                information.Add((uuid, read.Value.ToArray()));
+                        }
+                        catch (Exception ex)
+                        {
+                            logger.LogDebug(ex, "Stopped reading Device Information from {Name}", label);
+                            break;
+                        }
                     }
                 }
 
