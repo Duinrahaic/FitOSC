@@ -1564,6 +1564,7 @@ html .app main {
   --settings-line-strong: #3a3a3a;
   --settings-text: #e8e8e8;
   --settings-subhead: #cfcfcf;
+  --settings-body: #b5b5b5;
   --settings-muted: #9e9e9e;
   --settings-faint: #767676;
   --settings-accent: #2196f3;
@@ -2388,17 +2389,19 @@ html .app main {
 .settings-window .diag-note {
   grid-column: 1/-1;
   margin: 12px 0 4px;
-  color: color-mix(in srgb, var(--settings-text) 30%, var(--settings-muted));
+  color: var(--settings-body);
   font-size: 13px;
   line-height: 1.45;
 }
 .settings-window .diagnostics-code {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  justify-content: center;
+  gap: 10px;
+  min-width: 100px;
   height: 34px;
-  padding: 0 12px 0 14px;
-  color: var(--settings-text);
+  padding: 0 12px;
+  color: #fff;
   font: 600 16px ui-monospace, Consolas, monospace;
   background: var(--settings-bg);
   border: 1px solid var(--settings-line-strong);
@@ -2422,7 +2425,7 @@ html .app main {
   border-color: var(--settings-faint);
 }
 .settings-window .diagnostics-code:hover i {
-  color: var(--settings-text);
+  color: var(--settings-subhead);
 }
 .settings-window .diagnostics-code:focus-visible {
   outline: none;

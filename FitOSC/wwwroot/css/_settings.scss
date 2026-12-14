@@ -10,6 +10,7 @@
   --settings-line-strong: #3a3a3a;
   --settings-text: #e8e8e8;
   --settings-subhead: #cfcfcf;
+  --settings-body: #b5b5b5;
   --settings-muted: #9e9e9e;
   --settings-faint: #767676;
   --settings-accent: #{$color-accent};
@@ -497,15 +498,17 @@
     i { flex: none; width: 16px; color: var(--settings-faint); font-size: 12px; line-height: 17.5px; text-align: center; }
   }
 
-  .diag-note { grid-column: 1 / -1; margin: 12px 0 4px; color: color-mix(in srgb, var(--settings-text) 30%, var(--settings-muted)); font-size: 13px; line-height: 1.45; }
+  .diag-note { grid-column: 1 / -1; margin: 12px 0 4px; color: var(--settings-body); font-size: 13px; line-height: 1.45; }
   // The code is its own copy button: a field-like box with the copy icon inside. Copying pops a check and flashes the border.
   .diagnostics-code {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    justify-content: center;
+    gap: 10px;
+    min-width: 100px;
     height: 34px;
-    padding: 0 12px 0 14px;
-    color: var(--settings-text);
+    padding: 0 12px;
+    color: #fff;
     font: 600 16px ui-monospace, Consolas, monospace;
     background: var(--settings-bg);
     border: 1px solid var(--settings-line-strong);
@@ -517,7 +520,7 @@
     span { letter-spacing: 1.5px; margin-right: -1.5px; }
     i { width: 14px; color: var(--settings-muted); font-size: 13px; text-align: center; transition: color 0.15s; }
 
-    &:hover { border-color: var(--settings-faint); i { color: var(--settings-text); } }
+    &:hover { border-color: var(--settings-faint); i { color: var(--settings-subhead); } }
     &:focus-visible { outline: none; box-shadow: var(--settings-focus); }
 
     &.copied {
