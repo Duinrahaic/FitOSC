@@ -55,6 +55,7 @@ public sealed class ESPHomeBluetoothClient : BaseBluetoothClient
     private TaskCompletionSource _slotsReported = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private static readonly TimeSpan SlotReportTimeout = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan StaleLinkReleaseTimeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan DeviceInformationReadTimeout = TimeSpan.FromSeconds(3);
 
     private sealed record ConnectionSlots(uint Free, uint Limit, IReadOnlyCollection<ulong> Allocated);
 
@@ -635,7 +636,8 @@ public sealed class ESPHomeBluetoothClient : BaseBluetoothClient
 
     /// <summary>
     /// Reads and logs the device's Device Information fields that it marks readable, after the connection is ready and
-    /// between the driver's own operations. Stops at the first failure, or once the link changes.
+    /// between the driver's own operations. Stops at the first failure, or once the link changes. A field that doesn't
+    /// answer keeps the session open and holds up the driver for at most <see cref="DeviceInformationReadTimeout"/>.
     /// </summary>
     private async Task ReadDeviceInformationAsync(string device, BluetoothGATTService? service)
     {
@@ -659,7 +661,8 @@ public sealed class ESPHomeBluetoothClient : BaseBluetoothClient
                         new BluetoothGATTReadRequest { Address = address, Handle = characteristic.Handle },
                         ApiMessageType.BluetoothGattReadResponse, BluetoothGATTReadResponse.Parser,
                         response => response.Address == address && response.Handle == characteristic.Handle,
-                        packet => GetGattFailure(packet, address, characteristic.Handle));
+                        packet => GetGattFailure(packet, address, characteristic.Handle),
+                        timeout: DeviceInformationReadTimeout, abortOnTimeout: false);
                     return response.Data.ToByteArray();
                 }, CancellationToken.None);
                 values.Add((uuid, value));
