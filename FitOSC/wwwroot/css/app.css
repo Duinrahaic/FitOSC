@@ -2283,6 +2283,16 @@ html .app main {
 .settings-window .send-btn {
   min-width: 100px;
 }
+@media (max-width: 680px) {
+  .settings-window .diag-card.always-open .diag-sum {
+    flex-wrap: wrap;
+    row-gap: 10px;
+  }
+  .settings-window .diag-card.always-open .diag-actions {
+    flex-basis: 100%;
+    justify-content: flex-end;
+  }
+}
 .settings-window .diag-icon.bt {
   color: rgb(0%, 28.9411764706%, 60%);
 }

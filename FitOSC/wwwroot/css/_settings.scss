@@ -465,6 +465,12 @@
   .send-slot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
   .send-btn { min-width: 100px; }
 
+  // Too narrow for the title and the code side by side: the code and Send take their own row, so neither squeezes the title.
+  @media (max-width: 680px) {
+    .diag-card.always-open .diag-sum { flex-wrap: wrap; row-gap: 10px; }
+    .diag-card.always-open .diag-actions { flex-basis: 100%; justify-content: flex-end; }
+  }
+
   .diag-icon {
     &.bt { @include statusIcon($bluetooth-color); }
     &.osc { @include statusIcon($wifi-color); }
