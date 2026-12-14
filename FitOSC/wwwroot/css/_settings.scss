@@ -459,7 +459,7 @@
   .diag-actions { position: relative; z-index: 1; display: flex; align-items: center; gap: 8px; flex: none; }
 
   // Send stays at the right edge; the code and its copy button appear to its left without moving it.
-  .send-slot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+  .send-slot { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
   .send-btn { min-width: 92px; }
 
   .diag-icon {
@@ -483,7 +483,7 @@
     border-top: 1px solid var(--settings-line);
   }
 
-  .diag-list-title { margin: 12px 0 6px; color: var(--settings-muted); font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
+  .diag-list-title { margin: 12px 0 4px; color: var(--settings-text); font-size: 12.5px; font-weight: 600; }
 
   .diag-list {
     margin: 0;
@@ -491,33 +491,46 @@
     list-style: none;
 
     // Icons sit on the first line of an item that wraps.
-    li { display: flex; align-items: flex-start; gap: 8px; padding: 3px 0; font-size: 13px; line-height: 1.45; }
-    i { flex: none; width: 16px; color: var(--settings-muted); font-size: 12px; line-height: 19px; text-align: center; }
+    li { display: flex; align-items: flex-start; gap: 8px; padding: 2px 0; color: var(--settings-muted); font-size: 13px; line-height: 1.45; }
+    i { flex: none; width: 16px; color: var(--settings-faint); font-size: 12px; line-height: 19px; text-align: center; }
   }
 
-  .diag-note { grid-column: 1 / -1; margin: 10px 0 2px; color: var(--settings-muted); font-size: 13px; line-height: 1.45; }
-  // The code and its copy button read as one control.
-  .code-group {
-    display: inline-flex;
-
-    .diagnostics-code { border-right: 0; border-radius: 6px 0 0 6px; }
-    .settings-btn { border-radius: 0 6px 6px 0; }
-    .fa-check { color: var(--settings-ok); }
-  }
-
-  // Boxed like a field, the height of the buttons beside it; the right padding offsets the last letter's spacing.
+  .diag-note { grid-column: 1 / -1; margin: 10px 0 6px; color: var(--settings-muted); font-size: 13px; line-height: 1.45; }
+  // The code is its own copy button: a field-like box with the copy icon inside. Copying pops a check and flashes the border.
   .diagnostics-code {
     display: inline-flex;
     align-items: center;
+    gap: 10px;
     height: 34px;
-    padding: 0 10px 0 12px;
+    padding: 0 11px 0 12px;
+    color: var(--settings-text);
     font: 600 17px ui-monospace, Consolas, monospace;
-    letter-spacing: 2px;
     background: var(--settings-field);
     border: 1px solid var(--settings-line-strong);
     border-radius: 6px;
     box-sizing: border-box;
-    user-select: all;
+    cursor: pointer;
+    transition: border-color 0.25s;
+
+    span { letter-spacing: 2px; margin-right: -2px; }
+    i { width: 14px; color: var(--settings-muted); font-size: 13px; text-align: center; transition: color 0.15s; }
+
+    &:hover { border-color: var(--settings-faint); i { color: var(--settings-text); } }
+    &:focus-visible { outline: none; box-shadow: var(--settings-focus); }
+
+    &.copied {
+      border-color: var(--settings-ok);
+      i { color: var(--settings-ok); animation: copyPop 0.35s cubic-bezier(0.3, 1.6, 0.5, 1); }
+    }
+  }
+
+  @keyframes copyPop {
+    from { opacity: 0; transform: scale(0.4); }
+    to { opacity: 1; transform: scale(1); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .diagnostics-code.copied i { animation: none; }
   }
 
   // Diagnostics values
@@ -640,6 +653,7 @@
     .about-id { grid-template-columns: auto minmax(0, 1fr); }
     .about-id .settings-btn { grid-column: 1 / -1; }
     .diag-detail { grid-template-columns: minmax(0, 1fr); padding-left: 14px; }
+    .diag-card.always-open .diag-detail { padding-left: 62px; }
   }
 
   @media (max-width: 400px) {

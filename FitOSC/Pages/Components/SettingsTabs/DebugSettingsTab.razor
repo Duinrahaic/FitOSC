@@ -93,12 +93,10 @@
             <span class="send-slot">
                 @if (ValidReceipt is { } receipt && !_sending)
                 {
-                    <span class="code-group">
-                        <b class="diagnostics-code" aria-label="Code @string.Join(' ', receipt.Code.ToCharArray())">@receipt.Code</b>
-                        <button class="settings-btn icon" type="button" aria-label="@(_copied ? "Copied" : "Copy code")" title="@(_copied ? "Copied" : "Copy code")" @onclick="CopyCode">
-                            <i class="fa-solid @(_copied ? "fa-check" : "fa-copy")" aria-hidden="true"></i>
-                        </button>
-                    </span>
+                    <button class="diagnostics-code @(_copied ? "copied" : null)" type="button" title="Copy code" aria-label="@(_copied ? "Copied" : $"Copy code {string.Join(' ', receipt.Code.ToCharArray())}")" @onclick="CopyCode">
+                        <span>@receipt.Code</span>
+                        <i @key="_copied" class="fa-solid @(_copied ? "fa-check" : "fa-copy")" aria-hidden="true"></i>
+                    </button>
                 }
                 <button class="settings-btn send-btn @(ValidReceipt is null ? "primary" : null)" type="button" @onclick="SendDiagnostics" disabled="@_sending">
                     @(_sending ? "Sending…" : "Send")
@@ -139,6 +137,7 @@
     private ControllerInfo? _controllerInfo;
     private bool _sending;
     private bool _copied;
+    private int _copies;
     private string? _sendError;
     private string? _openCard;
 
@@ -238,7 +237,13 @@
             var window = ((IClassicDesktopStyleApplicationLifetime)Avalonia.Application.Current!.ApplicationLifetime!).MainWindow!;
             return window.Clipboard!.SetTextAsync(receipt.Code);
         });
+        // The check shows briefly, then the copy icon returns so the code can be copied again.
+        var copy = ++_copies;
         _copied = true;
+        StateHasChanged();
+        await Task.Delay(1500);
+        if (copy == _copies)
+            _copied = false;
     }
 
     protected override void OnInitialized()

@@ -2273,7 +2273,7 @@ html .app main {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px;
+  gap: 12px;
 }
 .settings-window .send-btn {
   min-width: 92px;
@@ -2354,12 +2354,10 @@ html .app main {
   border-top: 1px solid var(--settings-line);
 }
 .settings-window .diag-list-title {
-  margin: 12px 0 6px;
-  color: var(--settings-muted);
-  font-size: 11.5px;
+  margin: 12px 0 4px;
+  color: var(--settings-text);
+  font-size: 12.5px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
 }
 .settings-window .diag-list {
   margin: 0;
@@ -2370,50 +2368,83 @@ html .app main {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  padding: 3px 0;
+  padding: 2px 0;
+  color: var(--settings-muted);
   font-size: 13px;
   line-height: 1.45;
 }
 .settings-window .diag-list i {
   flex: none;
   width: 16px;
-  color: var(--settings-muted);
+  color: var(--settings-faint);
   font-size: 12px;
   line-height: 19px;
   text-align: center;
 }
 .settings-window .diag-note {
   grid-column: 1/-1;
-  margin: 10px 0 2px;
+  margin: 10px 0 6px;
   color: var(--settings-muted);
   font-size: 13px;
   line-height: 1.45;
 }
-.settings-window .code-group {
-  display: inline-flex;
-}
-.settings-window .code-group .diagnostics-code {
-  border-right: 0;
-  border-radius: 6px 0 0 6px;
-}
-.settings-window .code-group .settings-btn {
-  border-radius: 0 6px 6px 0;
-}
-.settings-window .code-group .fa-check {
-  color: var(--settings-ok);
-}
 .settings-window .diagnostics-code {
   display: inline-flex;
   align-items: center;
+  gap: 10px;
   height: 34px;
-  padding: 0 10px 0 12px;
+  padding: 0 11px 0 12px;
+  color: var(--settings-text);
   font: 600 17px ui-monospace, Consolas, monospace;
-  letter-spacing: 2px;
   background: var(--settings-field);
   border: 1px solid var(--settings-line-strong);
   border-radius: 6px;
   box-sizing: border-box;
-  user-select: all;
+  cursor: pointer;
+  transition: border-color 0.25s;
+}
+.settings-window .diagnostics-code span {
+  letter-spacing: 2px;
+  margin-right: -2px;
+}
+.settings-window .diagnostics-code i {
+  width: 14px;
+  color: var(--settings-muted);
+  font-size: 13px;
+  text-align: center;
+  transition: color 0.15s;
+}
+.settings-window .diagnostics-code:hover {
+  border-color: var(--settings-faint);
+}
+.settings-window .diagnostics-code:hover i {
+  color: var(--settings-text);
+}
+.settings-window .diagnostics-code:focus-visible {
+  outline: none;
+  box-shadow: var(--settings-focus);
+}
+.settings-window .diagnostics-code.copied {
+  border-color: var(--settings-ok);
+}
+.settings-window .diagnostics-code.copied i {
+  color: var(--settings-ok);
+  animation: copyPop 0.35s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+@keyframes copyPop {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .settings-window .diagnostics-code.copied i {
+    animation: none;
+  }
 }
 .settings-window dl {
   display: grid;
@@ -2623,6 +2654,9 @@ html .app main {
   .settings-window .diag-detail {
     grid-template-columns: minmax(0, 1fr);
     padding-left: 14px;
+  }
+  .settings-window .diag-card.always-open .diag-detail {
+    padding-left: 62px;
   }
 }
 @media (max-width: 400px) {
