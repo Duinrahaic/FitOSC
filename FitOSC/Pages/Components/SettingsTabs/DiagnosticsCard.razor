@@ -1,7 +1,7 @@
 @* One item on the Diagnostics page: its status icon, name and state, any actions, and details shown while it is open.
    The page keeps one card open at a time; an AlwaysOpen card stays out of that and has no toggle.
    The toggle covers the whole row; actions sit above it. *@
-<div class="diag-card">
+<div class="diag-card @(AlwaysOpen ? "always-open" : null)">
     <div class="diag-sum">
         <span class="device-icon"><i class="diag-icon @IconClass" aria-hidden="true"></i></span>
         <span class="lab">

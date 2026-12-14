@@ -93,10 +93,12 @@
             <span class="send-slot">
                 @if (ValidReceipt is { } receipt && !_sending)
                 {
-                    <b class="diagnostics-code" aria-label="Code @string.Join(' ', receipt.Code.ToCharArray())">@receipt.Code</b>
-                    <button class="settings-btn icon" type="button" aria-label="@(_copied ? "Copied" : "Copy code")" title="@(_copied ? "Copied" : "Copy code")" @onclick="CopyCode">
-                        <i class="fa-solid @(_copied ? "fa-check" : "fa-copy")" aria-hidden="true"></i>
-                    </button>
+                    <span class="code-group">
+                        <b class="diagnostics-code" aria-label="Code @string.Join(' ', receipt.Code.ToCharArray())">@receipt.Code</b>
+                        <button class="settings-btn icon" type="button" aria-label="@(_copied ? "Copied" : "Copy code")" title="@(_copied ? "Copied" : "Copy code")" @onclick="CopyCode">
+                            <i class="fa-solid @(_copied ? "fa-check" : "fa-copy")" aria-hidden="true"></i>
+                        </button>
+                    </span>
                 }
                 <button class="settings-btn send-btn @(ValidReceipt is null ? "primary" : null)" type="button" @onclick="SendDiagnostics" disabled="@_sending">
                     @(_sending ? "Sending…" : "Send")
@@ -111,12 +113,12 @@
                     <li><i class="fa-solid fa-file-lines" aria-hidden="true"></i>Latest log</li>
                     <li><i class="fa-solid fa-gear" aria-hidden="true"></i>Settings</li>
                     <li><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>Walk history</li>
-                    <li><i class="fa-solid fa-desktop" aria-hidden="true"></i>Windows &amp; app versions</li>
+                    <li><i class="fa-brands fa-windows" aria-hidden="true"></i>Windows &amp; app versions</li>
                 </ul>
             </div>
             <div>
                 <h4 class="diag-list-title">Removed first</h4>
-                <ul class="diag-list removed">
+                <ul class="diag-list">
                     <li><i class="fa-solid fa-key" aria-hidden="true"></i>Keys</li>
                     <li><i class="fa-solid fa-user" aria-hidden="true"></i>Windows username</li>
                     <li><i class="fa-solid fa-desktop" aria-hidden="true"></i>PC name</li>

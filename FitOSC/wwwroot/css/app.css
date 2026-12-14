@@ -2220,6 +2220,9 @@ html .app main {
 .settings-window .diagnostics-head + .diag-card {
   margin-top: 12px;
 }
+.settings-window .diag-card.always-open {
+  margin-top: 16px;
+}
 .settings-window .diag-sum {
   position: relative;
   display: flex;
@@ -2347,12 +2350,12 @@ html .app main {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
   column-gap: 24px;
-  padding: 4px 14px 8px 62px;
+  padding: 4px 14px 12px 62px;
   border-top: 1px solid var(--settings-line);
 }
 .settings-window .diag-list-title {
-  margin: 8px 0 4px;
-  color: var(--settings-faint);
+  margin: 12px 0 6px;
+  color: var(--settings-muted);
   font-size: 11.5px;
   font-weight: 600;
   text-transform: uppercase;
@@ -2365,23 +2368,19 @@ html .app main {
 }
 .settings-window .diag-list li {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
   padding: 3px 0;
   font-size: 13px;
+  line-height: 1.45;
 }
 .settings-window .diag-list i {
   flex: none;
   width: 16px;
   color: var(--settings-muted);
   font-size: 12px;
+  line-height: 19px;
   text-align: center;
-}
-.settings-window .diag-list.removed li {
-  color: var(--settings-muted);
-}
-.settings-window .diag-list.removed i {
-  color: #8a5a55;
 }
 .settings-window .diag-note {
   grid-column: 1/-1;
@@ -2390,13 +2389,26 @@ html .app main {
   font-size: 13px;
   line-height: 1.45;
 }
+.settings-window .code-group {
+  display: inline-flex;
+}
+.settings-window .code-group .diagnostics-code {
+  border-right: 0;
+  border-radius: 6px 0 0 6px;
+}
+.settings-window .code-group .settings-btn {
+  border-radius: 0 6px 6px 0;
+}
+.settings-window .code-group .fa-check {
+  color: var(--settings-ok);
+}
 .settings-window .diagnostics-code {
   display: inline-flex;
   align-items: center;
   height: 34px;
-  padding: 0 9px 0 12px;
-  font: 600 18px ui-monospace, Consolas, monospace;
-  letter-spacing: 3px;
+  padding: 0 10px 0 12px;
+  font: 600 17px ui-monospace, Consolas, monospace;
+  letter-spacing: 2px;
   background: var(--settings-field);
   border: 1px solid var(--settings-line-strong);
   border-radius: 6px;
