@@ -25,6 +25,9 @@ public sealed partial class DiagnosticsScrubber
     private readonly IReadOnlyDictionary<string, string> _literals;
     private readonly Dictionary<string, string> _hostNames = new();
 
+    // Every Bluetooth address seen in the bundle so far, as 12 hex digits, most significant first.
+    private readonly HashSet<string> _bluetoothAddresses = new(StringComparer.OrdinalIgnoreCase);
+
     /// <param name="secrets">Values to remove wherever they appear, such as API and encryption keys.</param>
     /// <param name="hosts">Configured host names or addresses. Addresses are masked like any LAN address; names get a placeholder.</param>
     public DiagnosticsScrubber(IEnumerable<string?> secrets, IEnumerable<string?> hosts)
@@ -68,8 +71,34 @@ public sealed partial class DiagnosticsScrubber
             result = _machineName.Replace(result, "<pc>");
         result = Ipv4().Replace(result, match => IsLanAddress(match) ? MaskLanAddress(match.Value) : match.Value);
         if (!KeepFullBluetoothAddresses)
+        {
+            result = MaskBareBluetoothAddresses(result);
             result = BluetoothAddress().Replace(result, match => $"{match.Groups["maker"].Value}{match.Groups["sep"].Value}xx{match.Groups["sep"].Value}xx{match.Groups["sep"].Value}xx");
+        }
         return result;
+    }
+
+    /// <summary>
+    /// Masks the addresses written as AA:BB:CC:DD:EE:FF in this file or an earlier one where they also appear as bare hex,
+    /// in either byte order, as raw Bluetooth data carries them: 5450003DC7DF becomes 545000xxxxxx and DFC73D005054
+    /// becomes xxxxxx005054.
+    /// </summary>
+    private string MaskBareBluetoothAddresses(string text)
+    {
+        foreach (Match match in BluetoothAddress().Matches(text))
+        {
+            var address = match.Value.Replace(":", "").Replace("-", "").ToUpperInvariant();
+            if (address.Distinct().Count() > 1)
+                _bluetoothAddresses.Add(address);
+        }
+
+        foreach (var address in _bluetoothAddresses)
+        {
+            var reversed = string.Concat(Enumerable.Range(0, 6).Reverse().Select(index => address.Substring(index * 2, 2)));
+            text = text.Replace(address, $"{address[..6]}xxxxxx", StringComparison.OrdinalIgnoreCase)
+                .Replace(reversed, $"xxxxxx{reversed[6..]}", StringComparison.OrdinalIgnoreCase);
+        }
+        return text;
     }
 
     /// <summary>
