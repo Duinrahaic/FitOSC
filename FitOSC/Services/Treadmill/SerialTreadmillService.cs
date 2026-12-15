@@ -38,6 +38,11 @@ public abstract class SerialTreadmillService(ILogger logger, AppStateService app
     private int _writes;
     private int _failedWrites;
 
+    // The link can stay up while no command reaches the treadmill. Each failed write has already been retried by the client.
+    private const int FailedWritesBeforeLost = 3;
+    private int _failedWritesInARow;
+    private volatile bool _connected;
+
     /// <summary>Channels to try in order; the first one the device exposes is used.</summary>
     protected abstract IReadOnlyList<SerialChannel> Channels { get; }
 
@@ -95,6 +100,7 @@ public abstract class SerialTreadmillService(ILogger logger, AppStateService app
             _notifications = 0;
             _writes = 0;
             _failedWrites = 0;
+            _failedWritesInARow = 0;
             _sessionAge.Restart();
             Logger.LogInformation("Serial channel {Service} ready; polling every {Interval} ms", channel.Service,
                 PollInterval.TotalMilliseconds);
@@ -105,8 +111,16 @@ public abstract class SerialTreadmillService(ILogger logger, AppStateService app
             _polling = RunPollingAsync(_sessionToken);
 
             // Polling retries the handshake; the caller's timeout bounds the wait.
-            while (!IsReady)
+            while (!IsReady && Volatile.Read(ref _failedWritesInARow) < FailedWritesBeforeLost)
                 await Task.Delay(ReadyCheckInterval, cancellationToken);
+
+            if (!IsReady || (_writes > 0 && _failedWrites == _writes))
+            {
+                Logger.LogError("{Device} did not accept commands while connecting", deviceName);
+                return false;
+            }
+
+            _connected = true;
             return true;
         }
 
@@ -119,6 +133,7 @@ public abstract class SerialTreadmillService(ILogger logger, AppStateService app
     /// </summary>
     public override async Task DisconnectAsync()
     {
+        _connected = false;
         if (_sessionAge.IsRunning)
         {
             Logger.LogInformation(
@@ -157,7 +172,7 @@ public abstract class SerialTreadmillService(ILogger logger, AppStateService app
 
     /// <summary>
     /// Writes a frame to the session's write characteristic; returns whether it reached the device. Ending the session
-    /// cancels it.
+    /// cancels it. Several failures in a row end the session, so a treadmill that can't be stopped isn't shown as connected.
     /// </summary>
     protected async Task<bool> WriteAsync(byte[] frame)
     {
@@ -167,13 +182,21 @@ public abstract class SerialTreadmillService(ILogger logger, AppStateService app
 
         Interlocked.Increment(ref _writes);
         if (await Client.WriteAsync(channel.Write, frame, cancellationToken: _sessionToken))
+        {
+            Interlocked.Exchange(ref _failedWritesInARow, 0);
             return true;
+        }
 
         if (!_sessionToken.IsCancellationRequested)
         {
             Interlocked.Increment(ref _failedWrites);
             Logger.LogWarning("Write {Frame} failed {Age:F1} s into the session (link up: {Connected})",
                 Convert.ToHexString(frame), _sessionAge.Elapsed.TotalSeconds, Client.IsConnected);
+
+            // A dropped link is reported by the client, with its cause.
+            var failures = Interlocked.Increment(ref _failedWritesInARow);
+            if (failures >= FailedWritesBeforeLost && _connected && Client.IsConnected)
+                RaiseConnectionLost($"{failures} writes in a row failed with the Bluetooth link up");
         }
         return false;
     }
