@@ -1,7 +1,7 @@
 # Dev build: every push to development is published as a GitHub pre-release on Velopack's "dev" channel, which
 # installed apps on the Dev channel update from. Versions are the next patch after the latest stable tag plus the
 # run number (v2.1.1 -> 2.1.2-dev.38), so each build is newer than the last. Only the newest dev releases are kept.
-name: Dev build (Windows)
+name: Dev build (Windows and Linux)
 
 on:
   push:
@@ -20,10 +20,14 @@ env:
   KEEP_DEV_RELEASES: 5
 
 jobs:
-  dev:
+  linux:
     if: github.ref == 'refs/heads/development'
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
     timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
 
     steps:
       - name: Checkout
@@ -31,12 +35,8 @@ jobs:
         with:
           fetch-depth: 0 # Tags are needed to find the latest stable version.
 
-      - name: Set up .NET
-        uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: '8.0.x'
-
       - name: Pick dev version
+        id: version
         shell: pwsh
         run: |
           $stable = git tag --list 'v*' |
@@ -47,10 +47,32 @@ jobs:
           if (-not $stable) { throw "No stable version tag (such as v2.1.0) found." }
 
           $version = "$($stable.Major).$($stable.Minor).$($stable.Build + 1)-dev.${{ github.run_number }}"
-          "DEV_VERSION=$version" >> $env:GITHUB_ENV
+          "version=$version" >> $env:GITHUB_OUTPUT
           "### FitOSC $version" >> $env:GITHUB_STEP_SUMMARY
 
-      - name: Publish FitOSC
+      - uses: ./.github/actions/build-linux
+        with:
+          version: ${{ steps.version.outputs.version }}
+
+  dev:
+    needs: linux
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      DEV_VERSION: ${{ needs.linux.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: linux-x64
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Publish FitOSC for Windows
         run: dotnet publish FitOSC/FitOSC.csproj --configuration Release --runtime win-x64 --self-contained --output ./publish -p:Version=$env:DEV_VERSION
 
       - name: Install Velopack CLI
@@ -70,11 +92,19 @@ jobs:
           --packTitle FitOSC --packAuthors Duinrahaic --icon ./FitOSC/Assets/icon.ico
           --splashImage ./splash.png --splashProgressColor "#4caf50" --channel dev --outputDir ./releases
 
-      - name: Publish GitHub pre-release
+      - name: Stage GitHub pre-release
         run: >-
           vpk upload github --repoUrl https://github.com/${{ github.repository }} --token ${{ secrets.GITHUB_TOKEN }}
-          --outputDir ./releases --channel dev --pre --publish --tag "v$env:DEV_VERSION"
+          --outputDir ./releases --channel dev --pre --tag "v$env:DEV_VERSION"
           --targetCommitish ${{ github.sha }} --releaseName "FitOSC $env:DEV_VERSION"
+
+      - name: Attach Linux build and publish pre-release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload "v$env:DEV_VERSION" FitOSC-linux-x64.tar.gz
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          gh release edit "v$env:DEV_VERSION" --draft=false --prerelease
 
       # Housekeeping after the release is out: a GitHub API error here must not fail the build, and the next run
       # prunes whatever this one missed.
