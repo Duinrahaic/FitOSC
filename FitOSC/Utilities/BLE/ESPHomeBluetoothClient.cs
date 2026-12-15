@@ -61,7 +61,7 @@ public sealed class ESPHomeBluetoothClient : BaseBluetoothClient
 
     private sealed record DiscoveredDevice(ulong Address, uint AddressType, string Name, int Rssi)
     {
-        public string DisplayName => $"{Name} [{FormatAddress(Address)}]";
+        public string DisplayName => WithAddress(Name, Address);
     }
 
     public ESPHomeBluetoothClient(BluetoothConnectionSettings settings, ILogger<ESPHomeBluetoothClient> logger)
@@ -704,13 +704,8 @@ public sealed class ESPHomeBluetoothClient : BaseBluetoothClient
 
     private static ulong ParseSelectedAddress(string deviceName)
     {
-        var start = deviceName.LastIndexOf(" [", StringComparison.Ordinal);
-        if (start >= 0 && deviceName.EndsWith(']'))
-        {
-            var address = deviceName[(start + 2)..^1].Replace(":", "");
-            if (address.Length == 12 && ulong.TryParse(address, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var value))
-                return value;
-        }
+        if (TryParseAddress(deviceName, out var address))
+            return address;
         throw new ArgumentException("Scan with the ESPHome proxy and select a device that includes its Bluetooth address.");
     }
 
