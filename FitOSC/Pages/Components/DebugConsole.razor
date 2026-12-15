@@ -1,10 +1,13 @@
 @using FitOSC.Services.Debug
 @inject DebugConsoleService Debug
+@inject FitOSC.Services.Logger.WebViewSink ConsoleLog
 @inject IJSRuntime JS
 @implements IAsyncDisposable
 
 @code {
     private DotNetObjectReference<DebugConsoleService>? _debugRef;
+    private readonly CancellationTokenSource _stop = new();
+    private Task? _forwardLogs;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -77,11 +80,27 @@
 
             // Initialize with the DotNetObjectReference
             await JS.InvokeVoidAsync("initFitOscDebug", _debugRef);
+            _forwardLogs = ForwardLogsAsync(_stop.Token);
         }
+    }
+
+    private async Task ForwardLogsAsync(CancellationToken token)
+    {
+        try
+        {
+            await foreach (var (level, line) in ConsoleLog.Lines.ReadAllAsync(token))
+                await JS.InvokeVoidAsync($"console.{level}", token, line);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (JSDisconnectedException) { }
     }
 
     public async ValueTask DisposeAsync()
     {
+        _stop.Cancel();
+        if (_forwardLogs != null)
+            await _forwardLogs;
+        _stop.Dispose();
         if (_debugRef != null)
         {
             await JS.InvokeVoidAsync("eval", "delete window.FitOSC;");

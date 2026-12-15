@@ -42,21 +42,20 @@ public class TreadmillTelemetryValue
         IsMetric = isMetric;
     }
 
-    /// <summary>
-    /// Return the value in TelemetryProperty units.
-    /// </summary>
-    public TreadmillTelemetryValue AsMetric()
-    {
-        var converted = TelemetryProperty == TreadmillTelemetryProperty.TotalDistance
-            ? Value / 1000m // meters → kilometers
-            : Value;
-        return new TreadmillTelemetryValue(TelemetryProperty, converted, MetricUnit, ImperialUnit, isMetric: true);
-    }
+    public decimal GetMetricValue() => TelemetryProperty == TreadmillTelemetryProperty.TotalDistance
+        ? Value / 1000m // meters → kilometers
+        : Value;
+
+    public TreadmillTelemetryValue AsMetric() =>
+        new(TelemetryProperty, GetMetricValue(), MetricUnit, ImperialUnit, isMetric: true);
 
     /// <summary>
     /// Return the value in Imperial units (converts if applicable).
     /// </summary>
-    public TreadmillTelemetryValue AsImperial()
+    public TreadmillTelemetryValue AsImperial() =>
+        new(TelemetryProperty, GetImperialValue(), MetricUnit, ImperialUnit, isMetric: false);
+
+    public decimal GetImperialValue()
     {
         decimal converted = Value;
 
@@ -82,7 +81,7 @@ public class TreadmillTelemetryValue
                 break;
         }
 
-        return new TreadmillTelemetryValue(TelemetryProperty, Math.Round(converted, 2), MetricUnit, ImperialUnit, isMetric: false);
+        return Math.Round(converted, 2);
     }
 
     public override string ToString()

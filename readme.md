@@ -71,7 +71,7 @@ I'm a self-taught developer and community organizer working primarily around VRC
 
 FitOSC is built on the shoulders of these open-source libraries:
 
-- [Avalonia](https://github.com/AvaloniaUI/Avalonia) - Cross-platform UI framework for .NET.
+- [Blazor](https://dotnet.microsoft.com/apps/aspnet/web-apps/blazor) and [PhotinoX](https://github.com/ivanvoyager/PhotinoX.Blazor) - Shared desktop interface.
 - [LucHeart.CoreOSC](https://github.com/LucHeart/CoreOSC-UTF8-ASYNC) - OSC protocol implementation for .NET.
 - [OscQueryLibrary](https://github.com/Natsumi-sama/OscQueryLibrary) - OSCQuery auto-negotiation library for VRChat.
 - [NAudio](https://github.com/naudio/NAudio) - Audio and MIDI library for .NET.
