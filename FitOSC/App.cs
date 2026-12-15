@@ -3,6 +3,7 @@ using FitOSC.Services.Configuration;
 using FitOSC.Services.SteamVRDriver;
 using FitOSC.Services.Treadmill;
 using Photino.Blazor;
+using Photino.NET;
 using PhotinoX.App;
 using Serilog;
 
@@ -16,7 +17,7 @@ internal static class App
     // line was ended from outside, such as by End task or a power loss.
     private static Serilog.ILogger Lifetime => Log.ForContext(typeof(App));
 
-    public static void Run(string[] args)
+    public static void Run(string[] args, SingleInstance instance)
     {
         DisableVR = args.Contains("--no-vr", StringComparer.OrdinalIgnoreCase);
 
@@ -43,7 +44,8 @@ internal static class App
                 .SetJavascriptClipboardAccessEnabled(true)
                 .SetDevToolsEnabled(true)
                 .SetContextMenuEnabled(false)
-                .SetZoomEnabled(false);
+                .SetZoomEnabled(false)
+                .RegisterCreatedHandler((_, _) => _ = ShowOnNextLaunchAsync(instance, window));
 #if WINDOWS
             WindowsWindow.Configure(window, user.UseHardwareAcceleration);
 #else
@@ -83,6 +85,24 @@ internal static class App
 
         // Native VR polling and the host live for the process lifetime. Keep shutdown bounded.
         Environment.Exit(Environment.ExitCode);
+    }
+
+    private static async Task ShowOnNextLaunchAsync(SingleInstance instance, PhotinoWindow window)
+    {
+        try
+        {
+            await instance.ListenAsync(() => window.Invoke(() =>
+            {
+                if (window.WindowState == PhotinoWindowState.Minimized)
+                    window.Restore();
+                window.Activate();
+                Lifetime.Information("FitOSC was launched again; showing this window");
+            }));
+        }
+        catch (Exception ex)
+        {
+            Lifetime.Warning(ex, "Launching FitOSC again will no longer show this window");
+        }
     }
 
     private static void StartLifetimeLogging(IServiceProvider services, string[] args)
