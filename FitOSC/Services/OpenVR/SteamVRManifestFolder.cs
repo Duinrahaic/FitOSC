@@ -29,7 +29,9 @@ internal static class SteamVRManifestFolder
 
         var manifestPath = Path.Combine(installed, AppManifest);
         var manifest = JsonNode.Parse(File.ReadAllText(manifestPath))!;
-        manifest["applications"]![0]!["binary_path_linux"] = appImage;
+        var application = manifest["applications"]![0]!;
+        application["binary_path_linux"] = appImage;
+        application["binary_path_linux_arm"] = appImage;
         File.WriteAllText(manifestPath, manifest.ToJsonString());
         return installed;
     }

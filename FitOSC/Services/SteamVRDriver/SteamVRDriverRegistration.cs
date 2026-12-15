@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 
 namespace FitOSC.Services.SteamVRDriver;
@@ -11,7 +12,10 @@ public sealed class SteamVRDriverRegistration(ILogger logger)
 {
     private static readonly TimeSpan VrPathRegTimeout = TimeSpan.FromSeconds(10);
 
-    private static readonly string Platform = OperatingSystem.IsWindows() ? "win64" : "linux64";
+    private static readonly string Platform =
+        OperatingSystem.IsWindows() ? "win64"
+        : RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? "linuxarm64"
+        : "linux64";
     private static readonly string DriverLibrary = OperatingSystem.IsWindows() ? "driver_fitosc.dll" : "driver_fitosc.so";
     private static readonly string VrPathReg = OperatingSystem.IsWindows() ? "vrpathreg.exe" : "vrpathreg";
     private static readonly StringComparison PathComparison =

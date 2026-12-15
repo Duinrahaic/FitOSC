@@ -36,7 +36,7 @@
         <Compile Remove="Utilities\BLE\LinuxBluetoothClient.cs;Utilities\BLE\BlueZ\**" Condition="'$(RuntimeIdentifier)' == 'win-x64'" />
         <Content Update="wwwroot\**\*" CopyToOutputDirectory="PreserveNewest" />
         <None Update="Assets\icon.ico" Condition="'$(RuntimeIdentifier)' == 'win-x64'" CopyToOutputDirectory="PreserveNewest" />
-        <None Update="Assets\icon.png" Condition="'$(RuntimeIdentifier)' == 'linux-x64'" CopyToOutputDirectory="PreserveNewest" />
+        <None Update="Assets\icon.png" Condition="'$(RuntimeIdentifier)' != 'win-x64'" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
     <ItemGroup>
         <PackageReference Include="Google.Protobuf" Version="3.36.2" />
@@ -79,6 +79,9 @@
         <ContentWithTargetPath Include="OpenVR\libopenvr_api.so" Condition="'$(RuntimeIdentifier)' == 'linux-x64'"
                                CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"
                                ExcludeFromSingleFile="true" TargetPath="libopenvr_api.so" />
+        <ContentWithTargetPath Include="OpenVR\linux-arm64\libopenvr_api.so" Condition="'$(RuntimeIdentifier)' == 'linux-arm64'"
+                               CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"
+                               ExcludeFromSingleFile="true" TargetPath="libopenvr_api.so" />
         <None Update="OpenVR\LICENSE" CopyToOutputDirectory="PreserveNewest" TargetPath="licenses\OpenVR.txt" />
     </ItemGroup>
     <ItemGroup>
@@ -102,8 +105,9 @@
         <SteamVRDriverDir>$(MSBuildThisFileDirectory)..\SteamVRDriver\</SteamVRDriverDir>
         <SteamVRPlatform Condition="'$(RuntimeIdentifier)' == 'win-x64'">win64</SteamVRPlatform>
         <SteamVRPlatform Condition="'$(RuntimeIdentifier)' == 'linux-x64'">linux64</SteamVRPlatform>
+        <SteamVRPlatform Condition="'$(RuntimeIdentifier)' == 'linux-arm64'">linuxarm64</SteamVRPlatform>
         <SteamVRDriverFile Condition="'$(RuntimeIdentifier)' == 'win-x64'">driver_fitosc.dll</SteamVRDriverFile>
-        <SteamVRDriverFile Condition="'$(RuntimeIdentifier)' == 'linux-x64'">driver_fitosc.so</SteamVRDriverFile>
+        <SteamVRDriverFile Condition="'$(RuntimeIdentifier)' != 'win-x64'">driver_fitosc.so</SteamVRDriverFile>
         <SteamVRDriverLibrary>$(SteamVRDriverDir)fitosc\bin\$(SteamVRPlatform)\$(SteamVRDriverFile)</SteamVRDriverLibrary>
         <VsWhere>$(MSBuildProgramFiles32)\Microsoft Visual Studio\Installer\vswhere.exe</VsWhere>
     </PropertyGroup>
@@ -120,13 +124,17 @@
         <Delete Condition="'$(VsMSBuild)' == ''" Files="$(SteamVRDriverLibrary)" />
         <Exec Condition="'$(VsMSBuild)' != ''" Command="&quot;$(VsMSBuild)&quot; &quot;$(SteamVRDriverDir)FitOSC.SteamVRDriver.vcxproj&quot; -p:Configuration=Release -p:Platform=x64 -nologo -v:m" />
     </Target>
-    <Target Name="BuildSteamVRDriverLinux" BeforeTargets="BeforeBuild" Condition="'$(RuntimeIdentifier)' == 'linux-x64' and $([MSBuild]::IsOSPlatform('Linux'))" Inputs="@(SteamVRDriverSource)" Outputs="$(SteamVRDriverLibrary)">
-        <Exec Command="command -v g++" ConsoleToMSBuild="true" StandardOutputImportance="low" IgnoreExitCode="true">
+    <Target Name="BuildSteamVRDriverLinux" BeforeTargets="BeforeBuild" Condition="'$(RuntimeIdentifier)' != 'win-x64' and $([MSBuild]::IsOSPlatform('Linux'))" Inputs="@(SteamVRDriverSource)" Outputs="$(SteamVRDriverLibrary)">
+        <PropertyGroup>
+            <Gpp>g++</Gpp>
+            <Gpp Condition="'$(RuntimeIdentifier)' == 'linux-arm64'">aarch64-linux-gnu-g++</Gpp>
+        </PropertyGroup>
+        <Exec Command="command -v $(Gpp)" ConsoleToMSBuild="true" StandardOutputImportance="low" IgnoreExitCode="true">
             <Output TaskParameter="ConsoleOutput" PropertyName="GppPath" />
         </Exec>
-        <Warning Condition="'$(GppPath)' == ''" Text="g++ not found; building without the SteamVR driver." />
+        <Warning Condition="'$(GppPath)' == ''" Text="$(Gpp) not found; building without the SteamVR driver." />
         <Delete Condition="'$(GppPath)' == ''" Files="$(SteamVRDriverLibrary)" />
-        <Exec Condition="'$(GppPath)' != ''" Command="sh &quot;$(SteamVRDriverDir)build-linux.sh&quot;" />
+        <Exec Condition="'$(GppPath)' != ''" Command="sh &quot;$(SteamVRDriverDir)build-linux.sh&quot;" EnvironmentVariables="CXX=$(Gpp)" />
     </Target>
     <Target Name="IncludeSteamVRDriver" AfterTargets="BuildSteamVRDriver;BuildSteamVRDriverLinux" BeforeTargets="AssignTargetPaths" Condition="Exists('$(SteamVRDriverLibrary)')">
         <ItemGroup>
