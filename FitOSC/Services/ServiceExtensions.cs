@@ -32,7 +32,8 @@ public static class ServiceExtensions
 
         // Register OpenVRService as both singleton (for injection) and hosted service (for auto-start)
         services.AddSingleton<SteamVRDriverService>();
-        services.AddHostedService(sp => sp.GetRequiredService<SteamVRDriverService>());
+        if (OperatingSystem.IsWindows())
+            services.AddHostedService(sp => sp.GetRequiredService<SteamVRDriverService>());
         services.AddSingleton<OpenVRService>();
         services.AddHostedService(sp => sp.GetRequiredService<OpenVRService>());
 
@@ -59,7 +60,7 @@ public static class ServiceExtensions
         services.AddSingleton<PulsoidService>();
         services.AddHostedService(sp => sp.GetRequiredService<PulsoidService>());
 
-        // Register MidiService for MIDI input/output
+        // Register MidiService for telemetry output
         services.AddSingleton<MidiService>();
         services.AddHostedService(sp => sp.GetRequiredService<MidiService>());
 

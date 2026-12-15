@@ -38,13 +38,18 @@ internal static class App
             window.SetTitle("FitOSC")
                 .SetSize(700, 800)
                 .SetResizable(false)
-                .SetIconFile(Path.Combine(AppContext.BaseDirectory, "Assets", "icon.ico"))
+                .SetIconFile(Path.Combine(AppContext.BaseDirectory, "Assets", OperatingSystem.IsWindows() ? "icon.ico" : "icon.png"))
                 .SetMediaAutoplayEnabled(true)
                 .SetJavascriptClipboardAccessEnabled(true)
                 .SetDevToolsEnabled(true)
                 .SetContextMenuEnabled(false)
                 .SetZoomEnabled(false);
+#if WINDOWS
             WindowsWindow.Configure(window, user.UseHardwareAcceleration);
+#else
+            if (!user.UseHardwareAcceleration)
+                Environment.SetEnvironmentVariable("WEBKIT_DISABLE_COMPOSITING_MODE", "1");
+#endif
             // Validate driver registrations before the first connection.
             _ = TreadmillDrivers.All;
             try
@@ -66,7 +71,9 @@ internal static class App
         {
             Lifetime.Fatal(ex, "FitOSC failed");
             Console.Error.WriteLine(ex);
+#if WINDOWS
             WindowsWindow.ShowError(ex.ToString());
+#endif
             Environment.ExitCode = 1;
         }
         finally

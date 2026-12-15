@@ -1,4 +1,5 @@
 using FitOSC.Models;
+using FitOSC.Services.Midi;
 using FitOSC.Services.Treadmill;
 
 namespace FitOSC.Pages.Components.SettingsTabs;
@@ -24,7 +25,7 @@ public sealed class SettingsDraft
     public WalkingDraft Walking { get; private set; } = new();
     public IntegrationsDraft Integrations { get; private set; } = new();
 
-    public static SettingsDraft From(AppConfiguration config, bool launchWithSteamVR, bool webSocketEnabled, UpdateChannel updateChannel, DateFormat dateFormat, TimeFormat timeFormat) => new()
+    public static SettingsDraft From(AppConfiguration config, bool launchWithSteamVR, bool webSocketEnabled, MidiOutput? midiOutput, UpdateChannel updateChannel, DateFormat dateFormat, TimeFormat timeFormat) => new()
     {
         General = new GeneralDraft
         {
@@ -49,7 +50,7 @@ public sealed class SettingsDraft
         {
             DefaultMode = config.WalkingMode.DefaultMode,
             Steering = config.WalkingMode.Steering,
-            Output = config.WalkingMode.Output,
+            Output = config.WalkingMode.GetEffectiveOutput(),
             MaxSpeedKph = config.WalkingMode.MaxSpeed,
             DefaultTrim = config.WalkingMode.DefaultTrim,
             SmoothingFactor = config.WalkingMode.SmoothingFactor,
@@ -63,7 +64,7 @@ public sealed class SettingsDraft
             PulsoidEnabled = config.Pulsoid.Enabled,
             PulsoidApiKey = config.Pulsoid.ApiKey ?? "",
             MidiEnabled = config.Midi.Enabled,
-            MidiOutputDevice = config.Midi.OutputDeviceName,
+            MidiOutputDevice = midiOutput,
             MidiChannel = config.Midi.Channel,
             MidiSpeedCC = config.Midi.SpeedCC,
             MidiHeartRateCC = config.Midi.HeartRateCC,
@@ -186,7 +187,7 @@ public sealed class SettingsDraft
         public bool PulsoidEnabled { get; set; }
         public string PulsoidApiKey { get; set; } = "";
         public bool MidiEnabled { get; set; }
-        public string? MidiOutputDevice { get; set; }
+        public MidiOutput? MidiOutputDevice { get; set; }
         public int MidiChannel { get; set; } = 1;
         public int MidiSpeedCC { get; set; } = 1;
         public int MidiHeartRateCC { get; set; } = 2;

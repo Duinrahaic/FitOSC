@@ -141,7 +141,7 @@
 
         var config = ConfigService.GetConfiguration();
         var autoLaunch = OpenVR.Applications is null ? config.OpenVR.AutoLaunch : OpenVRService.GetAutoLaunch();
-        _baseline = SettingsDraft.From(config, autoLaunch, WebSocketService.IsEnabled, UpdateService.Channel,
+        _baseline = SettingsDraft.From(config, autoLaunch, WebSocketService.IsEnabled, MidiService.SelectedOutput, UpdateService.Channel,
             DateTimeFormatService.DateFormat, DateTimeFormatService.TimeFormat);
         _draft = _baseline.Clone();
         _activePage = SettingsPage.General;
@@ -249,6 +249,7 @@
         }
 
         var defaultModeChanged = false;
+        var outputChanged = draft.Walking.Output != baseline.Walking.Output;
         if (draft.IsChanged(SettingsPage.Walking, baseline))
         {
             var walking = draft.Walking;
@@ -256,7 +257,8 @@
             config.WalkingMode.MaxSpeed = walking.MaxSpeedKph;
             config.WalkingMode.DefaultMode = walking.DefaultMode;
             config.WalkingMode.Steering = walking.Steering;
-            config.WalkingMode.Output = walking.Output;
+            if (outputChanged)
+                config.WalkingMode.Output = walking.Output;
             config.WalkingMode.DefaultTrim = walking.DefaultTrim;
             config.WalkingMode.SmoothingFactor = walking.SmoothingFactor;
             config.WalkingMode.MaxTurnAngle = walking.MaxTurnAngle;
@@ -265,13 +267,17 @@
         }
 
         var integrations = draft.Integrations;
+        var midiChanged = integrations.MidiChanged(baseline.Integrations);
         if (draft.IsChanged(SettingsPage.Integrations, baseline))
         {
             config.WebSocket.Enabled = integrations.WebSocketEnabled;
             config.Pulsoid.Enabled = integrations.PulsoidEnabled;
             config.Pulsoid.ApiKey = integrations.PulsoidApiKey;
+        }
+        if (midiChanged)
+        {
             config.Midi.Enabled = integrations.MidiEnabled;
-            config.Midi.OutputDeviceName = integrations.MidiOutputDevice;
+            config.Midi.OutputDeviceName = integrations.MidiOutputDevice?.SavedName;
             config.Midi.Channel = integrations.MidiChannel;
             config.Midi.SpeedCC = integrations.MidiSpeedCC;
             config.Midi.HeartRateCC = integrations.MidiHeartRateCC;
@@ -287,7 +293,7 @@
             OpenVRService.SetAutoLaunch(general.LaunchWithSteamVR);
         if (draft.Walking.Steering != baseline.Walking.Steering)
             AppStateService.SetWalkingSteering(draft.Walking.Steering);
-        if (draft.Walking.Output != baseline.Walking.Output)
+        if (outputChanged)
             AppStateService.SetLocomotionOutput(draft.Walking.Output);
         if (defaultModeChanged)
             AppStateService.SetNextSessionWalkingMode(draft.Walking.DefaultMode);
@@ -300,8 +306,8 @@
         }
         if (integrations.PulsoidChanged(baseline.Integrations))
             await PulsoidService.ReconnectAsync();
-        if (integrations.MidiChanged(baseline.Integrations))
-            MidiService.Reconnect();
+        if (midiChanged)
+            MidiService.ApplySettings(integrations.MidiOutputDevice);
         if (general.AutoUpdate != baseline.General.AutoUpdate || general.UpdateChannel != baseline.General.UpdateChannel)
             UpdateService.ReloadSettings();
 
