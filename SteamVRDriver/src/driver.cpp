@@ -99,6 +99,8 @@ namespace
         vr::PropertyContainerHandle_t container = vr::k_ulInvalidPropertyContainer;
         vr::VRInputComponentHandle_t axis[2] = {vr::k_ulInvalidInputComponentHandle, vr::k_ulInvalidInputComponentHandle};
         float real[2] = {0.f, 0.f};
+        // Whether SteamVR last got FitOSC's value for this axis, which outlives the link when FitOSC goes quiet.
+        bool injected[2] = {false, false};
         // Refreshed by RefreshHands; some controllers (e.g. Vive wands) swap hands at runtime.
         bool left = false;
     };
@@ -180,12 +182,11 @@ namespace
         return g_injection.active && now - g_injection.receivedAt < kInjectionTimeout;
     }
 
-    // Callers hold g_mutex.
-    float OutputFor(const Stick &stick, int axis, Clock::time_point now)
+    // Picks the value to send for an axis and records whose it is. Callers hold g_mutex.
+    float TakeOutput(Stick &stick, int axis, Clock::time_point now)
     {
-        if (stick.left && InjectionLive(now) && !UserActive(stick))
-            return g_injection.value[axis];
-        return stick.real[axis];
+        stick.injected[axis] = stick.left && InjectionLive(now) && !UserActive(stick);
+        return stick.injected[axis] ? g_injection.value[axis] : stick.real[axis];
     }
 
     // Runs the original with t_inHook set, so hooks it reaches pass straight through.
@@ -251,15 +252,14 @@ namespace
                 Stick &stick = g_sticks[it->second.stick];
                 int axis = it->second.axis, other = 1 - axis;
                 auto now = Clock::now();
-                bool wasInjected = stick.left && InjectionLive(now) && !UserActive(stick);
                 stick.real[axis] = value;
-                value = OutputFor(stick, axis, now);
+                value = TakeOutput(stick, axis, now);
 
                 // The user just took over on this axis; the other axis still holds the injected value until its
                 // controller reports again, so hand it back now as well.
-                if (wasInjected && UserActive(stick) && stick.owner && stick.update &&
+                if (stick.injected[other] && UserActive(stick) && stick.owner && stick.update &&
                     stick.axis[other] != vr::k_ulInvalidInputComponentHandle)
-                    restore = Push{stick.owner, stick.update, stick.axis[other], stick.real[other]};
+                    restore = Push{stick.owner, stick.update, stick.axis[other], TakeOutput(stick, other, now)};
             }
         }
         vr::EVRInputError result = CallOriginal(original, self, component, value, timeOffset);
@@ -291,11 +291,11 @@ namespace
         {
             std::lock_guard lock(g_mutex);
             auto now = Clock::now();
-            for (const Stick &stick : g_sticks)
+            for (Stick &stick : g_sticks)
                 for (int axis = 0; axis < 2; ++axis)
                     if (stick.owner && stick.update && stick.left && !UserActive(stick) &&
                         stick.axis[axis] != vr::k_ulInvalidInputComponentHandle)
-                        pushes.push_back(Push{stick.owner, stick.update, stick.axis[axis], OutputFor(stick, axis, now)});
+                        pushes.push_back(Push{stick.owner, stick.update, stick.axis[axis], TakeOutput(stick, axis, now)});
         }
         for (const Push &push : pushes)
             CallOriginal(push.update, push.owner, push.component, push.value, 0.0);
