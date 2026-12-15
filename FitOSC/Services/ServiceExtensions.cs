@@ -59,7 +59,7 @@ public static class ServiceExtensions
         services.AddSingleton<PulsoidService>();
         services.AddHostedService(sp => sp.GetRequiredService<PulsoidService>());
 
-        // Register MidiService for MIDI input/output
+        // Register MidiService for telemetry output
         services.AddSingleton<MidiService>();
         services.AddHostedService(sp => sp.GetRequiredService<MidiService>());
 

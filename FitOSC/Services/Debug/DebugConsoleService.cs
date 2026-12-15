@@ -92,8 +92,19 @@ public class DebugConsoleService(
 
         var result = output.ToString();
 #else
-        var devices = await treadmill.ScanAsync(scanDuration);
-        var result = string.Join(Environment.NewLine, devices.Select(device => $"{device.Name} ({device.Rssi} dBm)"));
+        string result;
+        try
+        {
+            var devices = await treadmill.ScanAsync(scanDuration);
+            result = devices.Count == 0
+                ? "No treadmills found."
+                : string.Join(Environment.NewLine, devices.Select(device => $"{device.Name} ({device.Rssi} dBm)"));
+        }
+        catch (RelayInUseException ex)
+        {
+            logger.LogWarning("Scan skipped: {Reason}", ex.Message);
+            return ex.Message;
+        }
 #endif
         logger.LogInformation("Scan complete: {Result}", result);
         return result;

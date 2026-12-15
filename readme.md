@@ -45,19 +45,6 @@ Download `FitOSC-win-Setup.exe` from the [latest release](https://github.com/Dui
 
 The installer isn't code-signed, so Windows may show "Windows protected your PC". Choose **More info → Run anyway**.
 
-## Building the desktop app
-
-Both builds use the same Blazor components, PhotinoX window and Three.js scene. Windows uses WebView2 and Linux uses WebKitGTK. The treadmill scene requires WebGL. From the repository root, publish the whole app with the .NET 8 SDK or later.
-
-```sh
-dotnet publish FitOSC/FitOSC.csproj -c Release -r win-x64 --self-contained
-dotnet publish FitOSC/FitOSC.csproj -c Release -r linux-x64 --self-contained
-```
-
-Keep the executable together with the rest of its publish directory. The [Windows adapter](FitOSC/PhotinoX/README.md) requests WebView2's low-memory mode. Building the Windows SteamVR joystick driver requires Visual Studio C++ tools.
-
-The experimental Linux x64 build requires a graphical session, GTK 3, WebKitGTK 4.1 and libnotify. On Ubuntu 24.04 install `libwebkit2gtk-4.1-0` and `libnotify4`. Use an ESPHome Bluetooth proxy for treadmill connections and OSC for locomotion. Local Bluetooth, MIDI output, the SteamVR joystick driver and the installer with automatic updates currently require Windows.
-
 ## Documentation
 
 Full documentation is available at [www.duinrahaic.app/fitosc](https://www.duinrahaic.app/fitosc).

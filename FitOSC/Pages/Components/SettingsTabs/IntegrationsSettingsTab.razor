@@ -76,8 +76,8 @@
             <div class="lab">
                 <label for="settings-midi">MIDI</label>
             </div>
-            <input class="switch" type="checkbox" role="switch" id="settings-midi" disabled="@(!MidiService.IsSupported)" aria-expanded="@Expanded(Draft.MidiEnabled)"
-                   @bind="Draft.MidiEnabled" @bind:after="Notify" />
+            <input class="switch" type="checkbox" role="switch" id="settings-midi" aria-expanded="@Expanded(Draft.MidiEnabled)"
+                   @bind="Draft.MidiEnabled" @bind:after="MidiToggled" />
         </div>
         @if (Draft.MidiEnabled)
         {
@@ -116,13 +116,17 @@
                     </div>
                 </div>
                 <p class="note">
-                    @if (_midiOutputDevices.Count == 0)
+                    @if (_midiUnavailable)
                     {
-                        <text>No MIDI outputs found on this PC.</text>
+                        <text>MIDI unavailable</text>
+                    }
+                    else if (_midiOptions.Count == 1)
+                    {
+                        <text>No MIDI outputs found</text>
                     }
                     else
                     {
-                        <text>@(MidiService.IsConnected ? "Connected" : "Not connected")</text>
+                        <text>@(MidiService.ConnectedOutput is { } output && output == Draft.MidiOutputDevice ? "Connected" : "Not connected")</text>
                     }
                 </p>
             </div>
@@ -135,15 +139,29 @@
     [Parameter] public EventCallback Changed { get; set; }
 
     private bool _showPulsoidKey;
-    private List<MidiDeviceInfo> _midiOutputDevices = new();
+    private bool _midiUnavailable;
     private List<DropdownOption<string>> _midiOptions = new();
 
     protected override void OnInitialized()
     {
         PulsoidService.OnConnectionStatusChanged += OnPulsoidConnectionChanged;
         PulsoidService.OnHeartRateReceived += OnPulsoidHeartRateReceived;
-        _midiOutputDevices = MidiService.GetOutputDevices();
-        _midiOptions = [new("", "None"), .. _midiOutputDevices.Select(device => new DropdownOption<string>(device.Name, device.Name))];
+        if (Draft.MidiEnabled)
+            LoadMidiOutputs();
+    }
+
+    private Task MidiToggled()
+    {
+        if (Draft.MidiEnabled)
+            LoadMidiOutputs();
+        return Notify();
+    }
+
+    private void LoadMidiOutputs()
+    {
+        var names = MidiService.GetOutputNames();
+        _midiUnavailable = names is null;
+        _midiOptions = [new("", "None"), .. (names ?? []).Select(name => new DropdownOption<string>(name, name))];
     }
 
     private static string Expanded(bool expanded) => expanded ? "true" : "false";

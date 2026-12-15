@@ -248,6 +248,7 @@
         }
 
         var defaultModeChanged = false;
+        var outputChanged = draft.Walking.Output != baseline.Walking.Output;
         if (draft.IsChanged(SettingsPage.Walking, baseline))
         {
             var walking = draft.Walking;
@@ -255,7 +256,8 @@
             config.WalkingMode.MaxSpeed = walking.MaxSpeedKph;
             config.WalkingMode.DefaultMode = walking.DefaultMode;
             config.WalkingMode.Steering = walking.Steering;
-            config.WalkingMode.Output = walking.Output;
+            if (outputChanged)
+                config.WalkingMode.Output = walking.Output;
             config.WalkingMode.DefaultTrim = walking.DefaultTrim;
             config.WalkingMode.SmoothingFactor = walking.SmoothingFactor;
             config.WalkingMode.MaxTurnAngle = walking.MaxTurnAngle;
@@ -264,11 +266,15 @@
         }
 
         var integrations = draft.Integrations;
+        var midiChanged = integrations.MidiChanged(baseline.Integrations);
         if (draft.IsChanged(SettingsPage.Integrations, baseline))
         {
             config.WebSocket.Enabled = integrations.WebSocketEnabled;
             config.Pulsoid.Enabled = integrations.PulsoidEnabled;
             config.Pulsoid.ApiKey = integrations.PulsoidApiKey;
+        }
+        if (midiChanged)
+        {
             config.Midi.Enabled = integrations.MidiEnabled;
             config.Midi.OutputDeviceName = integrations.MidiOutputDevice;
             config.Midi.Channel = integrations.MidiChannel;
@@ -286,7 +292,7 @@
             OpenVRService.SetAutoLaunch(general.LaunchWithSteamVR);
         if (draft.Walking.Steering != baseline.Walking.Steering)
             AppStateService.SetWalkingSteering(draft.Walking.Steering);
-        if (draft.Walking.Output != baseline.Walking.Output)
+        if (outputChanged)
             AppStateService.SetLocomotionOutput(draft.Walking.Output);
         if (defaultModeChanged)
             AppStateService.SetNextSessionWalkingMode(draft.Walking.DefaultMode);
@@ -299,7 +305,7 @@
         }
         if (integrations.PulsoidChanged(baseline.Integrations))
             await PulsoidService.ReconnectAsync();
-        if (integrations.MidiChanged(baseline.Integrations))
+        if (midiChanged)
             MidiService.Reconnect();
         if (general.AutoUpdate != baseline.General.AutoUpdate || general.UpdateChannel != baseline.General.UpdateChannel)
             UpdateService.ReloadSettings();
