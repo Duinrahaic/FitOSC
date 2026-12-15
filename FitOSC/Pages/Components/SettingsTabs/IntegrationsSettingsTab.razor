@@ -85,8 +85,8 @@
                 <div class="pair">
                     <div class="field">
                         <label for="settings-midi-device">Output</label>
-                        <DropdownSelect TValue="string" Id="settings-midi-device" Options="_midiOptions"
-                                        Value="@(Draft.MidiOutputDevice ?? "")" ValueChanged="SetMidiOutputDevice" />
+                        <DropdownSelect Id="settings-midi-device" Options="_midiOptions"
+                                        @bind-Value="Draft.MidiOutputDevice" @bind-Value:after="Notify" />
                     </div>
                     <div class="field">
                         <label for="settings-midi-channel">Channel</label>
@@ -124,6 +124,14 @@
                     {
                         <text>No MIDI outputs found</text>
                     }
+                    else if (Draft.MidiOutputDevice is { } selected && !_midiOptions.Any(option => option.Value == selected))
+                    {
+                        <text>Select an available MIDI output</text>
+                    }
+                    else if (Draft.MidiOutputDevice?.SessionPort != null)
+                    {
+                        <text>@(MidiService.ConnectedOutput == Draft.MidiOutputDevice ? "Connected for this session" : "Use for this session only")</text>
+                    }
                     else
                     {
                         <text>@(MidiService.ConnectedOutput is { } output && output == Draft.MidiOutputDevice ? "Connected" : "Not connected")</text>
@@ -140,7 +148,7 @@
 
     private bool _showPulsoidKey;
     private bool _midiUnavailable;
-    private List<DropdownOption<string>> _midiOptions = new();
+    private List<DropdownOption<MidiOutput?>> _midiOptions = new();
 
     protected override void OnInitialized()
     {
@@ -159,9 +167,9 @@
 
     private void LoadMidiOutputs()
     {
-        var names = MidiService.GetOutputNames();
-        _midiUnavailable = names is null;
-        _midiOptions = [new("", "None"), .. (names ?? []).Select(name => new DropdownOption<string>(name, name))];
+        var outputs = MidiService.GetOutputs();
+        _midiUnavailable = outputs is null;
+        _midiOptions = [new(null, "None"), .. (outputs ?? []).Select(output => new DropdownOption<MidiOutput?>(output, output.ToString()))];
     }
 
     private static string Expanded(bool expanded) => expanded ? "true" : "false";
@@ -169,12 +177,6 @@
     private static string? Invalid(string? error) => error is null ? null : "true";
 
     private Task Notify() => Changed.InvokeAsync();
-
-    private Task SetMidiOutputDevice(string name)
-    {
-        Draft.MidiOutputDevice = string.IsNullOrEmpty(name) ? null : name;
-        return Notify();
-    }
 
     private void OnPulsoidConnectionChanged(bool connected) => InvokeAsync(StateHasChanged);
 

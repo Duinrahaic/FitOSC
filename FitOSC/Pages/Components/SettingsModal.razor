@@ -141,7 +141,7 @@
 
         var config = ConfigService.GetConfiguration();
         var autoLaunch = OpenVR.Applications is null ? config.OpenVR.AutoLaunch : OpenVRService.GetAutoLaunch();
-        _baseline = SettingsDraft.From(config, autoLaunch, WebSocketService.IsEnabled, UpdateService.Channel,
+        _baseline = SettingsDraft.From(config, autoLaunch, WebSocketService.IsEnabled, MidiService.SelectedOutput, UpdateService.Channel,
             DateTimeFormatService.DateFormat, DateTimeFormatService.TimeFormat);
         _draft = _baseline.Clone();
         _activePage = SettingsPage.General;
@@ -277,7 +277,7 @@
         if (midiChanged)
         {
             config.Midi.Enabled = integrations.MidiEnabled;
-            config.Midi.OutputDeviceName = integrations.MidiOutputDevice;
+            config.Midi.OutputDeviceName = integrations.MidiOutputDevice?.SavedName;
             config.Midi.Channel = integrations.MidiChannel;
             config.Midi.SpeedCC = integrations.MidiSpeedCC;
             config.Midi.HeartRateCC = integrations.MidiHeartRateCC;
@@ -307,7 +307,7 @@
         if (integrations.PulsoidChanged(baseline.Integrations))
             await PulsoidService.ReconnectAsync();
         if (midiChanged)
-            MidiService.Reconnect();
+            MidiService.ApplySettings(integrations.MidiOutputDevice);
         if (general.AutoUpdate != baseline.General.AutoUpdate || general.UpdateChannel != baseline.General.UpdateChannel)
             UpdateService.ReloadSettings();
 
