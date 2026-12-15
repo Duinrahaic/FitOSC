@@ -33,6 +33,7 @@
         <None Remove="GPUCache\**"/>
         <Compile Remove="Devices\FTMSDevice.cs"/>
         <Compile Remove="Utilities\BLE\WindowsBluetoothClient.cs" Condition="'$(RuntimeIdentifier)' != 'win-x64'" />
+        <Compile Remove="Utilities\BLE\LinuxBluetoothClient.cs;Utilities\BLE\BlueZ\**" Condition="'$(RuntimeIdentifier)' == 'win-x64'" />
         <Content Update="wwwroot\**\*" CopyToOutputDirectory="PreserveNewest" />
         <None Update="Assets\icon.ico" Condition="'$(RuntimeIdentifier)' == 'win-x64'" CopyToOutputDirectory="PreserveNewest" />
         <None Update="Assets\icon.png" Condition="'$(RuntimeIdentifier)' == 'linux-x64'" CopyToOutputDirectory="PreserveNewest" />
@@ -53,6 +54,9 @@
         <PackageReference Condition="'$(Configuration)' == 'Debug'" Include="Serilog.Sinks.Console" Version="6.0.0" />
         <PackageReference Include="Serilog.Sinks.File" Version="6.0.0"/>
         <PackageReference Include="Velopack" Version="1.2.161"/>
+    </ItemGroup>
+    <ItemGroup Condition="'$(RuntimeIdentifier)' != 'win-x64'">
+        <PackageReference Include="Tmds.DBus" Version="0.95.2" />
     </ItemGroup>
     <ItemGroup Condition="'$(RuntimeIdentifier)' == 'win-x64'">
         <!-- The Windows adapter enables WebView2's low-memory target. See PhotinoX/README.md. -->

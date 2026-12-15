@@ -8,8 +8,7 @@ public enum BluetoothConnectionType
 
 public sealed record BluetoothConnectionSettings
 {
-    public static bool LocalSupported => OperatingSystem.IsWindows();
-    public BluetoothConnectionType Type { get; set; } = LocalSupported ? BluetoothConnectionType.Local : BluetoothConnectionType.ESPHome;
+    public BluetoothConnectionType Type { get; set; } = BluetoothConnectionType.Local;
     public string Host { get; set; } = "";
     public int Port { get; set; } = 6053;
     public string EncryptionKey { get; set; } = "";
@@ -18,8 +17,6 @@ public sealed record BluetoothConnectionSettings
     {
         if (!Enum.IsDefined(Type))
             throw new ArgumentException("Select a supported Bluetooth connection.");
-        if (Type == BluetoothConnectionType.Local && !LocalSupported)
-            throw new ArgumentException("Local Bluetooth is available on Windows. Select an ESPHome relay.");
         if (Type == BluetoothConnectionType.Local)
             return;
         if (Uri.CheckHostName(Host.Trim()) == UriHostNameType.Unknown)

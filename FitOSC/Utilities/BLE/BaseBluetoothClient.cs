@@ -28,6 +28,20 @@ namespace FitOSC.Utilities.BLE
             return start > 0 && deviceName.EndsWith(']') ? deviceName[..start] : deviceName;
         }
 
+        /// <summary>A device name that carries its address, which <see cref="Label"/> leaves out again.</summary>
+        protected static string WithAddress(string name, ulong address) => $"{name} [{FormatAddress(address)}]";
+
+        /// <summary>Reads an address written as AA:BB:CC:DD:EE:FF, on its own or carried by a device name.</summary>
+        internal static bool TryParseAddress(string? text, out ulong address)
+        {
+            address = 0;
+            var start = text?.LastIndexOf(" [", StringComparison.Ordinal) ?? -1;
+            if (start >= 0 && text!.EndsWith(']'))
+                text = text[(start + 2)..^1];
+            return text?.Split(':') is { Length: 6 } parts && parts.All(part => part.Length == 2) &&
+                   ulong.TryParse(string.Concat(parts), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out address);
+        }
+
         /// <summary>
         /// Raised when an established connection drops without <see cref="DisconnectAsync"/> being called, with where
         /// and why it dropped as far as the client can tell.

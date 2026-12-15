@@ -1,8 +1,11 @@
 name: Build Linux x64
-description: Package the self-contained Linux desktop app for a GitHub release.
+description: Pack the self-contained Linux desktop app as an AppImage, with its update packages, for a GitHub release.
 inputs:
   version:
     description: Version shared with the Windows build
+    required: true
+  channel:
+    description: Velopack channel the AppImage updates from, linux for Stable or linux-dev for Dev
     required: true
 
 runs:
@@ -20,22 +23,48 @@ runs:
         docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/SteamVRDriver:/driver" \
           registry.gitlab.steamos.cloud/steamrt/sniper/sdk:3.0.20261110.268881 sh /driver/build-linux.sh
 
-    - name: Package Linux x64
+    - name: Publish FitOSC for Linux
       shell: bash
       env:
         VERSION: ${{ inputs.version }}
+      run: dotnet publish FitOSC/FitOSC.csproj --configuration Release --runtime linux-x64 --self-contained --output ./publish -p:Version="$VERSION"
+
+    - name: Check the SteamVR driver loads in SteamVR's runtime
+      shell: bash
       run: |
-        dotnet publish FitOSC/FitOSC.csproj --configuration Release --runtime linux-x64 --self-contained --output ./publish/FitOSC -p:Version="$VERSION"
-        test -x ./publish/FitOSC/FitOSC
-        newest_glibc=$(objdump -T ./publish/FitOSC/SteamVR/driver/fitosc/bin/linux64/driver_fitosc.so | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -1)
+        newest_glibc=$(objdump -T ./publish/SteamVR/driver/fitosc/bin/linux64/driver_fitosc.so | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -1)
         echo "The SteamVR driver needs $newest_glibc"
         printf '%s\n' "$newest_glibc" GLIBC_2.31 | sort -VC
-        tar -czf FitOSC-linux-x64.tar.gz -C publish FitOSC
+
+    - name: Install Velopack CLI
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install --yes squashfs-tools zstd # vpk needs these to build AppImages and deltas.
+        dotnet tool install --global vpk --version 1.2.161
+
+    # The previous build on this channel lets vpk build a delta package. --pre also covers stable releases: the
+    # channel alone decides which feed is read. Without an earlier Linux build, this downloads nothing.
+    - name: Download previous Linux build
+      shell: bash
+      env:
+        CHANNEL: ${{ inputs.channel }}
+      run: vpk download github --repoUrl https://github.com/${{ github.repository }} --token ${{ github.token }} --channel "$CHANNEL" --pre --outputDir ./releases
+
+    - name: Pack AppImage and update packages
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        CHANNEL: ${{ inputs.channel }}
+      run: >-
+        vpk pack --packId FitOSC --packVersion "$VERSION" --packDir ./publish --mainExe FitOSC --runtime linux-x64
+        --packTitle FitOSC --packAuthors Duinrahaic --icon ./FitOSC/Assets/icon.png --channel "$CHANNEL"
+        --outputDir ./releases
 
     - uses: actions/upload-artifact@v7
       with:
         name: linux-x64
-        path: FitOSC-linux-x64.tar.gz
+        path: releases
         if-no-files-found: error
         compression-level: 0
         retention-days: 7

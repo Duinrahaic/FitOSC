@@ -36,12 +36,14 @@
 
 - A Bluetooth treadmill with [FTMS](https://www.bluetooth.com/specifications/specs/fitness-machine-service-1-0/) support or one of the brands listed above.
 - [VRChat](https://vrchat.com/home/download) with OSC enabled, or SteamVR for the SteamVR walking mode.
-- Windows 10 (v1903) or later operating system.
+- Windows 10 (v1903) or later, or 64-bit Linux with WebKitGTK 4.1.
 - Either a compatible BLE adapter on the PC ([recommended adapter](https://www.amazon.com/TP-Link-Bluetooth-Receiver-Controller-UB500/dp/B09DMP6T22)) or an ESPHome Bluetooth proxy on the same local network.
 
 ## Install
 
 Download `FitOSC-win-Setup.exe` from the [latest release](https://github.com/Duinrahaic/FitOSC/releases/latest) and run it. FitOSC keeps itself up to date from then on; the options are in Settings → General → Updates.
+
+On Linux, download `FitOSC.AppImage` from the same page instead, make it executable and run it. It updates itself the same way.
 
 The installer isn't code-signed, so Windows may show "Windows protected your PC". Choose **More info → Run anyway**.
 
@@ -75,6 +77,7 @@ FitOSC is built on the shoulders of these open-source libraries:
 - [LucHeart.CoreOSC](https://github.com/LucHeart/CoreOSC-UTF8-ASYNC) - OSC protocol implementation for .NET.
 - [OscQueryLibrary](https://github.com/Natsumi-sama/OscQueryLibrary) - OSCQuery auto-negotiation library for VRChat.
 - [NAudio](https://github.com/naudio/NAudio) - Audio and MIDI library for .NET.
+- [Tmds.DBus](https://github.com/tmds/Tmds.DBus) - D-Bus client for Bluetooth on Linux.
 - [Noise.NET](https://github.com/Metalnem/noise) - Noise Protocol implementation for encrypted ESPHome connections.
 - [libsodium](https://github.com/jedisct1/libsodium) - Cryptography library.
 - [Protocol Buffers](https://github.com/protocolbuffers/protobuf) - Message serialization for the ESPHome native API.
