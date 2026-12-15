@@ -33,11 +33,15 @@ internal static class WindowsWindow
         if (dpi == 0)
             throw new InvalidOperationException("Cannot determine the FitOSC window DPI.");
 
-        var contentWidth = (int)Math.Round(window.Width * dpi / 96.0);
-        var contentHeight = (int)Math.Round(window.Height * dpi / 96.0);
+        // PhotinoX uses logical units. Only the Win32 frame measurements are in physical pixels.
+        var content = window.Size;
+        var toLogical = 96.0 / dpi;
+        var frameWidth = (outer.Right - outer.Left) - (client.Right - client.Left);
+        var frameHeight = (outer.Bottom - outer.Top) - (client.Bottom - client.Top);
         window.SetSize(
-            contentWidth + outer.Right - outer.Left - (client.Right - client.Left),
-            contentHeight + outer.Bottom - outer.Top - (client.Bottom - client.Top));
+            content.Width + (int)Math.Round(frameWidth * toLogical),
+            content.Height + (int)Math.Round(frameHeight * toLogical));
+
         const int useImmersiveDarkMode = 20;
         int enabled = 1;
         DwmSetWindowAttribute(handle, useImmersiveDarkMode, ref enabled, sizeof(int));

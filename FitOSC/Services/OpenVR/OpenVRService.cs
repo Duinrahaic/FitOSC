@@ -52,6 +52,7 @@ public class OpenVRService(IServiceProvider services) : IHostedService, IDisposa
     private ulong _tempSpeedUpHandle;
     private ulong _tempSpeedDownHandle;
     private ulong _treadmillEnableHandle;
+    private ulong _treadmillPauseHandle;
     private ulong _treadmillSpeedUpHandle;
     private ulong _treadmillSlowDownHandle;
     private ulong _treadmillInclineUpHandle;
@@ -213,6 +214,10 @@ public class OpenVRService(IServiceProvider services) : IHostedService, IDisposa
             error = OpenVR.Input.GetActionHandle("/actions/fitosc/in/TreadmillEnable", ref _treadmillEnableHandle);
             if (error != EVRInputError.None)
                 _logger?.LogWarning("Failed to get TreadmillEnable action handle: {Error}", error);
+
+            error = OpenVR.Input.GetActionHandle("/actions/fitosc/in/TreadmillPause", ref _treadmillPauseHandle);
+            if (error != EVRInputError.None)
+                _logger?.LogWarning("Failed to get TreadmillPause action handle: {Error}", error);
 
             error = OpenVR.Input.GetActionHandle("/actions/fitosc/in/TreadmillSpeedUp", ref _treadmillSpeedUpHandle);
             if (error != EVRInputError.None)
@@ -720,6 +725,7 @@ public class OpenVRService(IServiceProvider services) : IHostedService, IDisposa
 
             foreach (var (handle, setter) in new (ulong, Action<bool>)[] {
                 (_treadmillEnableHandle,    v => actionEvent.TreadmillEnablePressed    = v),
+                (_treadmillPauseHandle,     v => actionEvent.TreadmillPausePressed     = v),
                 (_treadmillSpeedUpHandle,   v => actionEvent.TreadmillSpeedUpPressed   = v),
                 (_treadmillSlowDownHandle,  v => actionEvent.TreadmillSlowDownPressed  = v),
                 (_treadmillInclineUpHandle, v => actionEvent.TreadmillInclineUpPressed = v),

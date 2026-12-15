@@ -10,15 +10,16 @@
 
 @{
     // Clicks and glow changes can render a pending target between telemetry updates.
-    _lastDisplay = (_enabled, _unit, DisplayValue());
+    lock (_displayLock)
+        _lastDisplay = ReadDisplay();
 }
-<div class="treadmill-control-adjuster-container @(_enabled ? string.Empty : "disabled")">
+<div class="treadmill-control-adjuster-container @(_lastDisplay.Enabled ? string.Empty : "disabled")">
     <div class="treadmill-control-adjuster-indicator">
         <div class="treadmill-control-adjuster-indicator-value">
-            @_lastDisplay.Value.ToString(_valueFormat)
+            @_lastDisplay.Value.ToString("0.0")
         </div>
         <div class="treadmill-control-adjuster-indicator-title">
-            @_unit
+            @_lastDisplay.Unit
         </div>
     </div>
     <button class="treadmill-control-adjuster increase @_glow.ClassFor(_increase)"
@@ -26,8 +27,8 @@
             aria-disabled="@AriaDisabled">
         <i class="fa fa-add" aria-hidden="true"></i>
     </button>
-    <div class="treadmill-control-adjuster-title @(!_enabled ? "disabled" : "")">
-        @_title
+    <div class="treadmill-control-adjuster-title @(!_lastDisplay.Enabled ? "disabled" : "")">
+        @(ControlType == TreadmillControlType.Incline ? "INCLINE" : "SPEED")
     </div>
     <button class="treadmill-control-adjuster decrease @_glow.ClassFor(_decrease)"
             @onclick="Decrease" type="button" aria-label="Decrease @ControlType"
@@ -40,20 +41,14 @@
     [Parameter]
     public required TreadmillControlType ControlType { get; set; }
 
-    private bool _enabled = false;
-    private string _title = "Speed";
-    private string _unit = "MPH";
-    private decimal _value = 0m;
-    private string _valueFormat = "F2";
-    private bool _imperial;
-    private (bool Enabled, string Unit, decimal Value) _lastDisplay;
-    private TreadmillConfiguration? _configuration;
+    private readonly object _displayLock = new();
+    private (bool Enabled, string Unit, decimal Value) _lastDisplay = (false, "MPH", 0m);
     private ControlGlow _glow = null!;
     private RemoteControl _increase;
     private RemoteControl _decrease;
 
     // Disabled buttons still take clicks, so pressing one can play its feedback.
-    private string? AriaDisabled => _enabled ? null : "true";
+    private string? AriaDisabled => _lastDisplay.Enabled ? null : "true";
  
     
     protected override void OnInitialized()
@@ -62,54 +57,43 @@
             ? (RemoteControl.TreadmillInclineIncrease, RemoteControl.TreadmillInclineDecrease)
             : (RemoteControl.TreadmillSpeedIncrease, RemoteControl.TreadmillSpeedDecrease);
         _glow = new ControlGlow(AppState, InvokeAsync, StateHasChanged, _increase, _decrease);
-        UpdateDisplay();
         AppState.AppStateUpdated += AppStateOnAppStateUpdated;
         
     }
 
-    private void AppStateOnAppStateUpdated(AppStateInfo _) => InvokeAsync(UpdateDisplay);
+    private void AppStateOnAppStateUpdated(AppStateInfo _)
+    {
+        lock (_displayLock)
+        {
+            if (ReadDisplay() == _lastDisplay) return;
+        }
+        InvokeAsync(StateHasChanged);
+    }
 
-    private void UpdateDisplay()
+    private (bool Enabled, string Unit, decimal Value) ReadDisplay()
     {
         var telemetry = AppState.LatestData;
-        _configuration = AppState.LatestConfiguration;
-        _enabled = AppState.IsEnabled(_increase);
-
-        if (ControlType == TreadmillControlType.Incline &&
-            telemetry?.GetTelemetryValue(TreadmillTelemetryProperty.Incline) is { } incline)
+        var enabled = AppState.IsEnabled(_increase);
+        if (ControlType == TreadmillControlType.Incline)
         {
-            _title = "INCLINE";
-            _unit = "DEGREES";
-            _valueFormat = "0.0";
-            _value = incline.Value;
-        }
-        else if (ControlType == TreadmillControlType.Speed &&
-                 telemetry?.GetTelemetryValue(TreadmillTelemetryProperty.InstantaneousSpeed) is { } speed)
-        {
-            _title = "SPEED";
-            _imperial = AppState.Units != MeasurementType.Metric;
-            _unit = _imperial ? speed.ImperialUnit : speed.MetricUnit;
-            var val = _imperial ? speed.AsImperial().Value : speed.AsMetric().Value;
-            _value = Math.Round(val, 1, MidpointRounding.AwayFromZero);
-            _valueFormat = "0.0";
+            var incline = telemetry?.GetTelemetryValue(TreadmillTelemetryProperty.Incline);
+            return (enabled, "DEGREES", Treadmill.PendingIncline ?? incline?.Value ?? 0m);
         }
 
-        if (_lastDisplay != (_enabled, _unit, DisplayValue()))
-            StateHasChanged();
+        var speed = telemetry?.GetTelemetryValue(TreadmillTelemetryProperty.InstantaneousSpeed);
+        if (speed is null) return (enabled, _lastDisplay.Unit, _lastDisplay.Value);
+
+        var imperial = AppState.Units == MeasurementType.Imperial;
+        var value = imperial ? speed.GetImperialValue() : speed.GetMetricValue();
+        if (Treadmill.PendingSpeed is { } kph)
+            value = imperial ? kph.ConvertKphToMph() : kph;
+        return (enabled, imperial ? speed.ImperialUnit : speed.MetricUnit,
+            Math.Round(value, 1, MidpointRounding.AwayFromZero));
     }
-    
-    // A press shows its target at once instead of waiting for the treadmill to report the change.
-    private decimal DisplayValue() => ControlType switch
-    {
-        TreadmillControlType.Speed when Treadmill.PendingSpeed is { } kph =>
-            Math.Round(_imperial ? kph.ConvertKphToMph() : kph, 1, MidpointRounding.AwayFromZero),
-        TreadmillControlType.Incline when Treadmill.PendingIncline is { } incline => incline,
-        _ => _value
-    };
 
     private async Task Increase()
     {
-        if (!AppState.PressControl(_increase) || _configuration is null)
+        if (!AppState.PressControl(_increase) || AppState.LatestConfiguration is null)
             return;
         switch (ControlType)
         {
@@ -124,7 +108,7 @@
 
     private async Task Decrease()
     {
-        if (!AppState.PressControl(_decrease) || _configuration is null)
+        if (!AppState.PressControl(_decrease) || AppState.LatestConfiguration is null)
             return;
         switch (ControlType)
         {

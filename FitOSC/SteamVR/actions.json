@@ -114,6 +114,11 @@
       "requirement": "optional"
     },
     {
+      "name": "/actions/fitosc/in/TreadmillPause",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
       "name": "/actions/fitosc/in/TreadmillSpeedUp",
       "type": "boolean",
       "requirement": "optional"
@@ -174,6 +179,7 @@
       "/actions/fitosc/in/TempSpeedUp": "Temp Speed Up",
       "/actions/fitosc/in/TempSpeedDown": "Temp Speed Down",
       "/actions/fitosc/in/TreadmillEnable": "Treadmill Enable",
+      "/actions/fitosc/in/TreadmillPause": "Treadmill Pause",
       "/actions/fitosc/in/TreadmillSpeedUp": "Treadmill Speed Up",
       "/actions/fitosc/in/TreadmillSlowDown": "Treadmill Slow Down",
       "/actions/fitosc/in/TreadmillInclineUp": "Treadmill Incline Up",

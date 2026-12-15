@@ -40,7 +40,7 @@ window.TreadmillDisplay = {
 
     // Session history: a column per recent session, raised while the belt is idle.
     // SessionHistory.razor supplies the columns; the scene draws and animates them.
-    history: { columns: [], selected: -1, visible: false },
+    history: { columns: [], selected: -1, visible: false, rotationVersion: 0 },
     historyCallbacks: null,
     historyBars: [],
     historyGlow: null,
@@ -54,9 +54,10 @@ window.TreadmillDisplay = {
     historyIntersections: [],
     historyDirty: false,
     pointerDirty: false,
-    historyHeld: false,
+    historyEvents: null,
+    historyRoot: null,
     rotationInterval: 10000,
-    nextRotation: 0,
+    rotationTimer: null,
     historyMaxHeight: 4.2,
     historyMaxSpacing: 2.05,
     // Easing rates per second: rise gently while idle, clear out fast when the belt starts
@@ -366,18 +367,10 @@ window.TreadmillDisplay = {
                 this.historyCallbacks?.invokeMethodAsync('SelectSession', this.historyHovered);
         }, options);
 
-        // Hold the current stat anywhere over the display, including the header.
-        const root = container.parentElement;
-        this.historyHeld = root.matches(':hover');
-        root.addEventListener('mouseenter', () => this.historyHeld = true, options);
-        root.addEventListener('mouseleave', () => {
-            this.historyHeld = false;
-            this.nextRotation = performance.now() + this.rotationInterval;
-        }, options);
         this.buildHistoryColumns();
     },
 
-    createHistoryColumn: function() {
+    createHistoryColumn: function(index) {
         const group = new THREE.Group();
 
         // Unit box standing on the ground; scaled to its width and height each frame
@@ -413,6 +406,7 @@ window.TreadmillDisplay = {
         const hitGeometry = new THREE.BoxGeometry(1.8, 1, 1.3);
         hitGeometry.translate(0, 0.5, 0);
         const hit = new THREE.Mesh(hitGeometry, new THREE.MeshBasicMaterial({ visible: false }));
+        hit.userData.columnIndex = index;
         group.add(hit);
 
         group.visible = false;
@@ -438,8 +432,8 @@ window.TreadmillDisplay = {
             bar.date.remove();
         });
 
-        this.historyBars = this.history.columns.map(() => this.createHistoryColumn());
-        this.historyHits = this.historyBars.map(bar => bar.hit);
+        this.historyBars = this.history.columns.map((_, i) => this.createHistoryColumn(i));
+        this.historyHits.length = 0;
         this.historyIntersections.length = 0;
         this.historyHovered = -1;
         this.syncHistoryLabels();
@@ -454,10 +448,11 @@ window.TreadmillDisplay = {
     },
 
     // columns: oldest first, each { height (0-1 of the tallest), value, date, time }
-    setHistory: function(columns, selected, visible) {
+    setHistory: function(columns, selected, visible, rotationVersion) {
         const countChanged = columns.length !== this.history.columns.length;
-        if (visible) this.nextRotation = performance.now() + this.rotationInterval;
-        this.history = { columns, selected, visible };
+        const resetRotation = visible !== this.history.visible || rotationVersion !== this.history.rotationVersion;
+        this.history = { columns, selected, visible, rotationVersion };
+        if (resetRotation) this.resetHistoryRotation();
         this.historyDirty = true;
 
         if (!this.renderer) return;
@@ -469,8 +464,34 @@ window.TreadmillDisplay = {
         }
     },
 
-    setHistoryCallbacks: function(callbacks) {
+    // The Razor row can outlive a failed WebGL initialization, so it owns the rotation clock.
+    setHistoryCallbacks: function(callbacks, row) {
+        this.historyEvents?.abort();
         this.historyCallbacks = callbacks ?? null;
+        this.historyRoot = row?.parentElement ?? null;
+        if (!callbacks) {
+            clearInterval(this.rotationTimer);
+            this.historyEvents = null;
+            this.history = { columns: [], selected: -1, visible: false, rotationVersion: 0 };
+            return;
+        }
+
+        this.historyEvents = new AbortController();
+        const options = { signal: this.historyEvents.signal };
+        const reset = () => this.resetHistoryRotation();
+        this.historyRoot.addEventListener('mouseenter', reset, options);
+        this.historyRoot.addEventListener('mouseleave', reset, options);
+        document.addEventListener('visibilitychange', reset, options);
+        reset();
+    },
+
+    resetHistoryRotation: function() {
+        clearInterval(this.rotationTimer);
+        if (!this.history.visible || !this.historyCallbacks || document.hidden || this.historyRoot.matches(':hover'))
+            return;
+
+        const version = this.history.rotationVersion;
+        this.rotationTimer = setInterval(() => this.historyCallbacks.invokeMethodAsync('Rotate', version), this.rotationInterval);
     },
 
     updateHistoryHover: function() {
@@ -481,7 +502,7 @@ window.TreadmillDisplay = {
             this.historyIntersections.length = 0;
             this.historyRaycaster.intersectObjects(this.historyHits, false, this.historyIntersections);
             const hit = this.historyIntersections[0];
-            if (hit) this.historyHovered = this.historyHits.indexOf(hit.object);
+            if (hit) this.historyHovered = hit.object.userData.columnIndex;
         }
         this.renderer.domElement.style.cursor = this.historyHovered >= 0 ? 'pointer' : '';
         this.historyBars.forEach((bar, i) => {
@@ -496,11 +517,6 @@ window.TreadmillDisplay = {
     },
 
     updateHistory: function(now, deltaTime) {
-        if (this.history.visible && !this.historyHeld && now >= this.nextRotation) {
-            this.nextRotation = now + this.rotationInterval;
-            this.historyCallbacks?.invokeMethodAsync('Rotate');
-        }
-
         if (this.historyDirty) this.layoutHistory(deltaTime);
         if (this.pointerDirty && (this.history.visible || this.historyHovered >= 0)) this.updateHistoryHover();
         if (!this.history.visible && !this.historyBlend) return;
@@ -536,6 +552,7 @@ window.TreadmillDisplay = {
             element.style.top = `${(1 - point.y) / 2 * height}px`;
         };
 
+        this.historyHits.length = 0;
         this.historyBars.forEach((bar, i) => {
             const columnHeight = this.history.visible ? Math.max(0.05, this.history.columns[i].height) * this.historyMaxHeight : 0;
             bar.height = approach(bar.height, columnHeight);
@@ -544,6 +561,7 @@ window.TreadmillDisplay = {
             bar.group.position.set(x, 0, 0);
             bar.group.scale.set(spacing * 0.54, Math.max(bar.height, 0.001), 1);
             bar.group.visible = bar.height > 0.005;
+            if (bar.group.visible) this.historyHits.push(bar.hit);
             bar.hit.scale.y = Math.max(1, 0.8 / Math.max(bar.height, 0.001));
 
             bar.group.updateMatrixWorld();
@@ -580,7 +598,6 @@ window.TreadmillDisplay = {
             this.animationFrameId = null;
         } else if (this.animationFrameId === null) {
             this.lastFrameTime = this.nextFrameTime = 0;
-            this.nextRotation = performance.now() + this.rotationInterval;
             this.requestFrame();
         }
     },
@@ -636,6 +653,7 @@ window.TreadmillDisplay = {
     },
 
     dispose: function() {
+        this.setHistoryCallbacks();
         if (!this.renderer) return;
         this.events.abort();
         cancelAnimationFrame(this.animationFrameId);
@@ -659,9 +677,8 @@ window.TreadmillDisplay = {
         this.isWalkingModeEnabled = false;
         this.speed = this.targetSpeed = this.horizontal = this.targetHorizontal = this.gridOffset = 0;
         this.prevHorizontal = null;
-        this.history = { columns: [], selected: -1, visible: false };
         this.historyBars.length = this.historyHits.length = this.historyIntersections.length = 0;
-        this.historyCallbacks = this.historyGlow = this.historyLabels = this.historyPointer = null;
+        this.historyGlow = this.historyLabels = this.historyPointer = null;
         this.historyRaycaster.camera = null;
         this.historyBlend = 0;
         this.historyDirty = this.pointerDirty = false;

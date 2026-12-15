@@ -91,6 +91,11 @@ namespace FitOSC.Utilities.BLE
             }
         }
 
+        /// <summary>A Bluetooth address as people write it, AA:BB:CC:DD:EE:FF; log addresses this way so diagnostics can mask them.</summary>
+        public static string FormatAddress(ulong address) =>
+            string.Join(":", Enumerable.Range(0, 6).Reverse()
+                .Select(index => ((address >> (index * 8)) & 255).ToString("X2", CultureInfo.InvariantCulture)));
+
         /// <summary>
         /// Connects to a BLE device providing the given service UUID.
         /// Optionally filters by device name.

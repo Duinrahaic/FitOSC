@@ -29,8 +29,9 @@
                 </button>
             </header>
 
-            <div class="settings-body" inert="@(_isSaving ? "" : null)">
-                <nav class="settings-menu" aria-label="Settings sections">
+            @* The footer sits under the page only, so the menu keeps its height whether or not a page has one. *@
+            <div class="settings-body">
+                <nav class="settings-menu" aria-label="Settings sections" inert="@(_isSaving ? "" : null)">
                     @foreach (var menuPage in Enum.GetValues<SettingsPage>())
                     {
                         <button type="button" class="@(_draft.IsChanged(menuPage, _baseline) ? "dirty" : null)"
@@ -45,7 +46,7 @@
                     </div>
                 </nav>
 
-                <div class="settings-pane" @key="_activePage">
+                <div class="settings-pane" @key="_activePage" inert="@(_isSaving ? "" : null)">
                     @switch (_activePage)
                     {
                         case SettingsPage.General:
@@ -69,16 +70,16 @@
                             break;
                     }
                 </div>
-            </div>
 
-            @if (HasChanges || _activePage is not (SettingsPage.Diagnostics or SettingsPage.About))
-            {
-                <footer class="settings-foot @(HasChanges || _closeBlocked ? "attention" : null)">
-                    <span class="state" role="status" aria-live="polite">@FooterText</span>
-                    <button class="settings-btn quiet" type="button" @onclick="Close" disabled="@_isSaving">Cancel</button>
-                    <button class="settings-btn primary" type="button" data-settings-save @onclick="Save" disabled="@(!HasChanges || _isSaving)">@(_isSaving ? "Saving…" : "Save")</button>
-                </footer>
-            }
+                @if (HasChanges || _activePage is not (SettingsPage.Diagnostics or SettingsPage.About))
+                {
+                    <footer class="settings-foot @(HasChanges || _closeBlocked ? "attention" : null)">
+                        <span class="state" role="status" aria-live="polite">@FooterText</span>
+                        <button class="settings-btn quiet" type="button" @onclick="Close" disabled="@_isSaving">Cancel</button>
+                        <button class="settings-btn primary" type="button" data-settings-save @onclick="Save" disabled="@(!HasChanges || _isSaving)">@(_isSaving ? "Saving…" : "Save")</button>
+                    </footer>
+                }
+            </div>
         </div>
     </div>
 }

@@ -11,9 +11,9 @@
 @inject IOscService OscService
 @inject OpenVRService VRService
 
-<button class="icon @GetActiveClass() @GetScanningClass() @GetErrorClass()" id="@GetId()" type="button"
+<button class="icon @StateClass(Status)" id="@Key(Interface)" type="button"
         @onclick="HandleClick" title="@GetTitle()" aria-label="@GetActionLabel()" disabled="@(!IsClickable || Status == ConnectionStatus.Connecting)">
-    <i class="@GetIcon()" aria-hidden="true"></i>
+    <i class="@IconFor(Interface)" aria-hidden="true"></i>
 </button>
 @code {
 
@@ -23,19 +23,7 @@
     private ConnectionStatus Status { get; set; }
     
     private bool IsActive => Status == ConnectionStatus.Connected;
-    private bool IsScanning => Status == ConnectionStatus.Connecting;
-    private bool IsError => Status == ConnectionStatus.Error;
     private bool IsClickable => Interface == AppInterface.Bluetooth || Interface == AppInterface.OSC || Interface == AppInterface.VR;
-
-    private string GetScanningClass()
-    {
-        return IsScanning ? "scanning" : string.Empty;
-    }
-
-    private string GetErrorClass()
-    {
-        return IsError ? "error" : string.Empty;
-    }
 
     private async Task HandleClick()
     {
@@ -63,27 +51,31 @@
         }
     }
 
-    private string GetId()
+    /// <summary>The interface's short name, which picks its color in the status icon styles.</summary>
+    public static string Key(AppInterface appInterface) => appInterface switch
     {
-        return Interface switch
-        {
-            AppInterface.Bluetooth => "bt",
-            AppInterface.VR => "vr",
-            AppInterface.OSC => "osc",
-            _ => "unknown"
-        };
-    }
-    
-    private string GetIcon()
+        AppInterface.Bluetooth => "bt",
+        AppInterface.VR => "vr",
+        AppInterface.OSC => "osc",
+        _ => "unknown"
+    };
+
+    public static string IconFor(AppInterface appInterface) => appInterface switch
     {
-        return Interface switch
-        {
-            AppInterface.Bluetooth => "fa-brands fa-bluetooth",
-            AppInterface.VR => "fa fa-vr-cardboard",
-            AppInterface.OSC => "fa fa-wifi",
-            _ => "fa-solid fa-circle"
-        };
-    }
+        AppInterface.Bluetooth => "fa-brands fa-bluetooth",
+        AppInterface.VR => "fa fa-vr-cardboard",
+        AppInterface.OSC => "fa fa-wifi",
+        _ => "fa-solid fa-circle"
+    };
+
+    /// <summary>Lit when connected, pulsing while connecting, red on failure, dim otherwise.</summary>
+    public static string StateClass(ConnectionStatus status) => status switch
+    {
+        ConnectionStatus.Connected => "active",
+        ConnectionStatus.Connecting => "scanning",
+        ConnectionStatus.Error => "error",
+        _ => string.Empty
+    };
     private string GetActionLabel() => Interface switch
     {
         AppInterface.Bluetooth => $"Connect treadmill ({Status})",
@@ -96,10 +88,6 @@
         ? _bluetoothDetail ?? Status.ToString()
         : $"{Interface}: {Status}";
 
-    private string GetActiveClass()
-    {
-        return IsActive ? "active" : string.Empty;
-    }
     
     protected override void OnInitialized()
     {

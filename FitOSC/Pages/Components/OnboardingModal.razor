@@ -411,7 +411,7 @@
 
     private async Task CopyGroupCode()
     {
-        _copied = await JS.InvokeAsync<bool>("copyGroupCode", WalkiesGroupCode);
+        _copied = await JS.InvokeAsync<bool>("copyText", WalkiesGroupCode);
     }
 
     private async Task CompleteOnboarding()

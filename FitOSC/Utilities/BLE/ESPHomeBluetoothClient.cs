@@ -19,6 +19,18 @@ public sealed class ESPHomeBluetoothClient : BaseBluetoothClient
     private readonly ConcurrentDictionary<ulong, DiscoveredDevice> _devices = new();
     private readonly ConcurrentDictionary<Guid, BluetoothGATTCharacteristic> _characteristics = new();
     private readonly ConcurrentDictionary<uint, Action<byte[]>> _subscriptions = new();
+    private readonly ConcurrentDictionary<uint, Guid> _handleUuids = new();
+    private readonly BluetoothTrace _trace;
+
+    // The last few raw advertisements and scan responses per address while scanning, so the chosen device's are logged
+    // when it connects. The relay delivers the two as separate payloads.
+    private const int AdvertisementsKept = 2;
+    private readonly ConcurrentDictionary<ulong, byte[][]> _advertisements = new();
+    private ulong _tracedAddress;
+
+    // Devices already described this run. Reading Device Information is skipped after the first try, since a read the
+    // relay never answers closes its session.
+    private readonly ConcurrentDictionary<ulong, bool> _described = new();
     private ESPHomeApiConnection? _session;
     private ulong _address;
     private string? _deviceName;
@@ -43,6 +55,7 @@ public sealed class ESPHomeBluetoothClient : BaseBluetoothClient
     private TaskCompletionSource _slotsReported = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private static readonly TimeSpan SlotReportTimeout = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan StaleLinkReleaseTimeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan DeviceInformationReadTimeout = TimeSpan.FromSeconds(3);
 
     private sealed record ConnectionSlots(uint Free, uint Limit, IReadOnlyCollection<ulong> Allocated);
 
@@ -55,6 +68,7 @@ public sealed class ESPHomeBluetoothClient : BaseBluetoothClient
     {
         _settings = settings with { };
         _logger = logger;
+        _trace = new BluetoothTrace(logger);
         _notificationPump = Task.Run(PumpNotificationsAsync);
     }
 
@@ -78,6 +92,7 @@ public sealed class ESPHomeBluetoothClient : BaseBluetoothClient
             await CloseSessionAsync();
 
         _devices.Clear();
+        _advertisements.Clear();
         _slots = null;
         var session = new ESPHomeApiConnection();
         _session = session;
@@ -151,6 +166,7 @@ public sealed class ESPHomeBluetoothClient : BaseBluetoothClient
         CancellationToken cancellationToken)
     {
         _devices.Clear();
+        _advertisements.Clear();
         var found = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _soughtAddress = sought ?? 0;
         _sought = sought.HasValue ? found : null;
@@ -184,6 +200,11 @@ public sealed class ESPHomeBluetoothClient : BaseBluetoothClient
         try
         {
             await DisconnectDeviceAsync();
+            _trace.Reset();
+            _tracedAddress = selectedAddress;
+            if (_advertisements.TryGetValue(selectedAddress, out var heard))
+                foreach (var payload in heard)
+                    _trace.Advertisement(FormatAddress(selectedAddress), payload);
             var session = await GetSessionAsync(cancellationToken);
             await ReleaseStaleLinkAsync(session, selectedAddress, cancellationToken);
             _devices.TryGetValue(selectedAddress, out var device);
@@ -245,11 +266,24 @@ public sealed class ESPHomeBluetoothClient : BaseBluetoothClient
                 return false;
             }
             foreach (var characteristic in service.Characteristics)
-                _characteristics[DecodeUuid(characteristic.Uuid, characteristic.ShortUuid)] = characteristic;
+            {
+                var uuid = DecodeUuid(characteristic.Uuid, characteristic.ShortUuid);
+                _characteristics[uuid] = characteristic;
+                _handleUuids[characteristic.Handle] = uuid;
+            }
             if (!session.IsConnected || _address != device.Address)
                 throw new IOException("The treadmill disconnected during service discovery.");
             _ready = true;
             ReportRssi(device.Rssi);
+            if (_described.TryAdd(device.Address, true))
+            {
+                _trace.Services(device.DisplayName, services.Select(candidate => (DecodeUuid(candidate.Uuid, candidate.ShortUuid),
+                    (IReadOnlyCollection<(Guid, uint)>?)candidate.Characteristics
+                        .Select(characteristic => (DecodeUuid(characteristic.Uuid, characteristic.ShortUuid), characteristic.Properties))
+                        .ToList())).ToList());
+                _ = ReadDeviceInformationAsync(device.DisplayName,
+                    services.FirstOrDefault(candidate => DecodeUuid(candidate.Uuid, candidate.ShortUuid) == BluetoothTrace.DeviceInformationService));
+            }
             return true;
         }
         catch
@@ -400,6 +434,7 @@ public sealed class ESPHomeBluetoothClient : BaseBluetoothClient
                 var characteristic = GetCharacteristic(characteristicUuid);
                 if ((characteristic.Properties & (4 | 8)) == 0)
                     throw new InvalidOperationException("The Bluetooth characteristic is not writable.");
+                _trace.Sent(characteristicUuid, command);
                 // A characteristic without write-without-response only takes acknowledged writes. A GATT write
                 // result does not mean the treadmill accepted the application-level command.
                 await session.RequestAsync(ApiMessageType.BluetoothGattWriteRequest,
@@ -440,7 +475,9 @@ public sealed class ESPHomeBluetoothClient : BaseBluetoothClient
                     ApiMessageType.BluetoothGattReadResponse, BluetoothGATTReadResponse.Parser,
                     response => response.Address == address && response.Handle == characteristic.Handle,
                     packet => GetGattFailure(packet, address, characteristic.Handle), cancellationToken);
-                return response.Data.ToByteArray();
+                var value = response.Data.ToByteArray();
+                _trace.Read(characteristicUuid, value);
+                return value;
             }, cancellationToken);
         }
         catch (Exception ex) when (IsOperationFailure(ex, cancellationToken))
@@ -504,8 +541,11 @@ public sealed class ESPHomeBluetoothClient : BaseBluetoothClient
                 {
                     if (connected != 0 && advertisement.Address == connected)
                         ReportRssi(advertisement.Rssi);
+                    if (advertisement.Address == _tracedAddress)
+                        _trace.Advertisement(FormatAddress(advertisement.Address), advertisement.Data.Span);
                     if (!_scanning)
                         continue;
+                    KeepAdvertisement(advertisement.Address, advertisement.Data.ToByteArray());
                     var name = ReadAdvertisedName(advertisement.Data.Span);
                     if (string.IsNullOrWhiteSpace(name))
                         continue;
@@ -518,7 +558,13 @@ public sealed class ESPHomeBluetoothClient : BaseBluetoothClient
             case ApiMessageType.BluetoothGattNotifyDataResponse:
                 var data = BluetoothGATTNotifyDataResponse.Parser.ParseFrom(packet.Payload);
                 if (data.Address == _address)
+                {
                     NoteActivity();
+                    if (_handleUuids.TryGetValue(data.Handle, out var source))
+                        _trace.Received(source, data.Data.ToByteArray());
+                    else
+                        _trace.Received(data.Handle, data.Data.ToByteArray());
+                }
                 // Read the generation first, so a frame racing a disconnect is tagged with the link it came from.
                 var generation = Volatile.Read(ref _generation);
                 if (data.Address == _address && _subscriptions.TryGetValue(data.Handle, out var callback) &&
@@ -583,6 +629,53 @@ public sealed class ESPHomeBluetoothClient : BaseBluetoothClient
         }
     }
 
+    private void KeepAdvertisement(ulong address, byte[] payload) =>
+        _advertisements.AddOrUpdate(address, [payload], (_, kept) =>
+            kept.Any(existing => existing.AsSpan().SequenceEqual(payload)) ? kept
+                : [.. kept.TakeLast(AdvertisementsKept - 1), payload]);
+
+    /// <summary>
+    /// Reads and logs the device's Device Information fields that it marks readable, after the connection is ready and
+    /// between the driver's own operations. Stops at the first failure, or once the link changes. A field that doesn't
+    /// answer keeps the session open and holds up the driver for at most <see cref="DeviceInformationReadTimeout"/>.
+    /// </summary>
+    private async Task ReadDeviceInformationAsync(string device, BluetoothGATTService? service)
+    {
+        if (service == null)
+            return;
+        var generation = Volatile.Read(ref _generation);
+        var values = new List<(Guid, byte[])>();
+        foreach (var (uuid, _, _) in BluetoothTrace.DeviceInformationFields)
+        {
+            var characteristic = service.Characteristics.FirstOrDefault(candidate =>
+                DecodeUuid(candidate.Uuid, candidate.ShortUuid) == uuid && (candidate.Properties & 2) != 0);
+            if (characteristic == null)
+                continue;
+            try
+            {
+                var value = await RunGattAsync(async (session, address) =>
+                {
+                    if (generation != Volatile.Read(ref _generation))
+                        throw new IOException("The treadmill reconnected.");
+                    var response = await session.RequestAsync(ApiMessageType.BluetoothGattReadRequest,
+                        new BluetoothGATTReadRequest { Address = address, Handle = characteristic.Handle },
+                        ApiMessageType.BluetoothGattReadResponse, BluetoothGATTReadResponse.Parser,
+                        response => response.Address == address && response.Handle == characteristic.Handle,
+                        packet => GetGattFailure(packet, address, characteristic.Handle),
+                        timeout: DeviceInformationReadTimeout, abortOnTimeout: false);
+                    return response.Data.ToByteArray();
+                }, CancellationToken.None);
+                values.Add((uuid, value));
+            }
+            catch (Exception ex) when (ex is IOException or TimeoutException or OperationCanceledException)
+            {
+                _logger.LogDebug(ex, "Stopped reading Device Information from {Device}", device);
+                break;
+            }
+        }
+        _trace.DeviceInformation(device, values);
+    }
+
     private static string? ReadAdvertisedName(ReadOnlySpan<byte> data)
     {
         string? shortName = null;
@@ -608,9 +701,6 @@ public sealed class ESPHomeBluetoothClient : BaseBluetoothClient
         var hex = $"{words.ElementAtOrDefault(0):x16}{words.ElementAtOrDefault(1):x16}";
         return Guid.ParseExact(hex, "N");
     }
-
-    private static string FormatAddress(ulong address) =>
-        string.Join(":", Enumerable.Range(0, 6).Reverse().Select(index => ((address >> (index * 8)) & 255).ToString("X2", CultureInfo.InvariantCulture)));
 
     private static ulong ParseSelectedAddress(string deviceName)
     {
@@ -638,7 +728,9 @@ public sealed class ESPHomeBluetoothClient : BaseBluetoothClient
         _ready = false;
         Interlocked.Increment(ref _generation);
         _address = 0;
+        _tracedAddress = 0;
         _characteristics.Clear();
+        _handleUuids.Clear();
         _subscriptions.Clear();
         ClearRssi();
         if (wasReady)

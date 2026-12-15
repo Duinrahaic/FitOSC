@@ -789,41 +789,9 @@
 	  &:focus-visible { outline: 2px solid #64b5f6; outline-offset: 3px; border-radius: 2px; }
 	  &:disabled { cursor: default; }
 	  
-	  &.scanning {
-		animation: pulse 1.5s ease-in-out infinite;
-	  }
-	  
-	  &.error {
-		color: $color-error !important;
-		text-shadow: glow($color-error, 0, 4px);
-	  }
-	  
-	  &#bt {
-		@include iconGlow($bluetooth-color);
-		
-		&.active {
-		  color: $bluetooth-color;
-		  text-shadow: glow($bluetooth-color, 0, 4px);
-		}
-	  }
-	  
-	  &#vr {
-		@include iconGlow($vr-color);
-		
-		&.active {
-		  color: $vr-color;
-		  text-shadow: glow($vr-color, 0, 4px);
-		}
-	  }
-	  
-	  &#osc {
-		@include iconGlow($wifi-color);
-		
-		&.active {
-		  color: $wifi-color;
-		  text-shadow: glow($wifi-color, 0, 4px);
-		}
-	  }
+	  &#bt { @include statusIcon($bluetooth-color); }
+	  &#vr { @include statusIcon($vr-color); }
+	  &#osc { @include statusIcon($wifi-color); }
 	  
 	  i {
 		font-size: 18px;
