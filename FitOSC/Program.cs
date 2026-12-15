@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics;
+using FitOSC.Services.Diagnostics;
 using FitOSC.Services.SteamVRDriver;
 using Microsoft.Extensions.Logging.Abstractions;
 using Velopack;
@@ -17,6 +18,13 @@ internal class Program
             .OnAfterInstallFastCallback(_ => driver.Register())
             .OnBeforeUninstallFastCallback(_ => driver.Unregister())
             .Run();
+
+        // Runs alongside an open FitOSC too, since it only reads FitOSC's files.
+        if (args.Contains(DiagnosticsCommand.Flag, StringComparer.OrdinalIgnoreCase))
+        {
+            Environment.ExitCode = DiagnosticsCommand.Run();
+            return;
+        }
 
         var globalMutex = new Mutex(true, @"Local\FitOSC.exe", out var mutexSuccess);
         if (!mutexSuccess)

@@ -160,12 +160,7 @@
             ? $"Expires {DateTimeFormat.Date(receipt.ExpiresAt.LocalDateTime)} {DateTimeFormat.Time(receipt.ExpiresAt.LocalDateTime)}"
             : "Not sent");
 
-    private string? SendError => DiagnosticsService.LastFailure switch
-    {
-        DiagnosticsFailure.RateLimited => "Try again in a minute.",
-        DiagnosticsFailure.Failed => "Couldn't send. Try again later.",
-        _ => null
-    };
+    private string? SendError => DiagnosticsService.LastFailure?.Message();
 
     // Connection icons look and animate as they do in the status bar.
     private string InterfaceIcon(AppInterface appInterface) =>

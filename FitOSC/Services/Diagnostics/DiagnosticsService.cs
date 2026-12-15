@@ -20,6 +20,16 @@ public enum DiagnosticsFailure
     Failed
 }
 
+public static class DiagnosticsFailureExtensions
+{
+    /// <summary>What the Send diagnostics card and the send command show for a failed send.</summary>
+    public static string Message(this DiagnosticsFailure failure) => failure switch
+    {
+        DiagnosticsFailure.RateLimited => "Try again in a minute.",
+        _ => "Couldn't send. Try again later."
+    };
+}
+
 public sealed class DiagnosticsException(DiagnosticsFailure failure, string message, Exception? inner = null)
     : Exception(message, inner)
 {
