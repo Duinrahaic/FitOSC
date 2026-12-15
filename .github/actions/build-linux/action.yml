@@ -1,8 +1,11 @@
 name: Build Linux x64
-description: Package the self-contained Linux desktop app for a GitHub release.
+description: Pack the self-contained Linux desktop app as an AppImage, with its update packages, for a GitHub release.
 inputs:
   version:
     description: Version shared with the Windows build
+    required: true
+  channel:
+    description: Velopack channel the AppImage updates from, linux for Stable or linux-dev for Dev
     required: true
 
 runs:
@@ -12,19 +15,41 @@ runs:
       with:
         dotnet-version: '8.0.x'
 
-    - name: Package Linux x64
+    - name: Publish FitOSC for Linux
       shell: bash
       env:
         VERSION: ${{ inputs.version }}
+      run: dotnet publish FitOSC/FitOSC.csproj --configuration Release --runtime linux-x64 --self-contained --output ./publish -p:Version="$VERSION"
+
+    - name: Install Velopack CLI
+      shell: bash
       run: |
-        dotnet publish FitOSC/FitOSC.csproj --configuration Release --runtime linux-x64 --self-contained --output ./publish/FitOSC -p:Version="$VERSION"
-        test -x ./publish/FitOSC/FitOSC
-        tar -czf FitOSC-linux-x64.tar.gz -C publish FitOSC
+        sudo apt-get update
+        sudo apt-get install --yes squashfs-tools zstd # vpk needs these to build AppImages and deltas.
+        dotnet tool install --global vpk --version 1.2.161
+
+    # The previous build on this channel lets vpk build a delta package. --pre also covers stable releases: the
+    # channel alone decides which feed is read. Without an earlier Linux build, this downloads nothing.
+    - name: Download previous Linux build
+      shell: bash
+      env:
+        CHANNEL: ${{ inputs.channel }}
+      run: vpk download github --repoUrl https://github.com/${{ github.repository }} --token ${{ github.token }} --channel "$CHANNEL" --pre --outputDir ./releases
+
+    - name: Pack AppImage and update packages
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        CHANNEL: ${{ inputs.channel }}
+      run: >-
+        vpk pack --packId FitOSC --packVersion "$VERSION" --packDir ./publish --mainExe FitOSC --runtime linux-x64
+        --packTitle FitOSC --packAuthors Duinrahaic --icon ./FitOSC/Assets/icon.png --channel "$CHANNEL"
+        --outputDir ./releases
 
     - uses: actions/upload-artifact@v7
       with:
         name: linux-x64
-        path: FitOSC-linux-x64.tar.gz
+        path: releases
         if-no-files-found: error
         compression-level: 0
         retention-days: 7
