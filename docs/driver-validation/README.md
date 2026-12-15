@@ -8,13 +8,10 @@ near the console's stop button for every test that moves the belt.
 
 ## 1. Get the build
 
-**Preview artifact.** Every push to a driver pull request runs **Driver preview build (Windows)**. Open the pull
-request, go to **Checks**, pick that workflow, and download `FitOSC-preview-pr<number>-<driver>-<commit>-win-x64`
-from the run's **Artifacts** list (you must be signed in to GitHub), for example
-`FitOSC-preview-pr44-ES-Linker-c14084b-win-x64`. Use the run for the newest commit on the pull request, and check that
-`PREVIEW-BUILD.txt` inside it names that commit. Artifacts expire after 30 days. To rebuild one, a maintainer re-runs
-the workflow from the same page, or runs `gh workflow run driver-preview.yml --ref driver/<name>` (that artifact is
-named `FitOSC-preview-manual-<driver>-<commit>-win-x64`).
+**Preview artifact.** After a pull request merges into `development`, sign in to GitHub and open
+**Actions** > **Driver preview build (Windows)**. Select the run for the merge and download
+`FitOSC-preview-pr<number>-<driver>-<commit>-win-x64` under **Artifacts**. Check that `PREVIEW-BUILD.txt`
+names the merge commit. Artifacts expire after 30 days. For an open pull request, use the local build below.
 
 Extract the artifact to a new folder and run `FitOSC-<driver>-Preview.exe` (for example
 `FitOSC-ES-Linker-Preview.exe`; `PREVIEW-BUILD.txt` gives the exact name). The build includes the .NET runtime. It
