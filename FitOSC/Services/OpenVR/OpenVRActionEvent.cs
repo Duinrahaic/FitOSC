@@ -53,6 +53,7 @@ public class OpenVRActionEvent
     /// Treadmill control actions.
     /// </summary>
     public bool TreadmillEnablePressed { get; set; } = false;
+    public bool TreadmillPausePressed { get; set; } = false;
     public bool TreadmillSpeedUpPressed { get; set; } = false;
     public bool TreadmillSlowDownPressed { get; set; } = false;
     public bool TreadmillInclineUpPressed { get; set; } = false;

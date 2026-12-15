@@ -273,6 +273,24 @@ public class VRChatLocomotionService : IHostedService, IDisposable
                 }
             }
 
+            // Pausing keeps the incline that stopping resets, so a second press resumes.
+            if (action.TreadmillPausePressed)
+            {
+                if (_appState.LatestState == TreadmillState.Paused)
+                {
+                    if (_appState.PressControl(RemoteControl.TreadmillStart))
+                    {
+                        _ = _treadmillManager.StartAsync();
+                        _logger.LogInformation("Treadmill resumed via SteamVR action");
+                    }
+                }
+                else if (_appState.PressControl(RemoteControl.TreadmillPause))
+                {
+                    _ = _treadmillManager.PauseAsync();
+                    _logger.LogInformation("Treadmill paused via SteamVR action");
+                }
+            }
+
             if (action.TreadmillSpeedUpPressed && _appState.PressControl(RemoteControl.TreadmillSpeedIncrease))
             {
                 _ = _treadmillManager.StepSpeedAsync(up: true);
