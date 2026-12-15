@@ -133,10 +133,9 @@ public class OpenVRService(IServiceProvider services) : IHostedService, IDisposa
     {
         try
         {
-            // Get the path to the action manifest
-            var exePath = AppContext.BaseDirectory;
-            var actionManifestPath = Path.Combine(exePath, "SteamVR", "actions.json");
-            var appManifestPath = Path.Combine(exePath, "SteamVR", "fitosc.vrmanifest");
+            var manifestFolder = SteamVRManifestFolder.Prepare();
+            var actionManifestPath = Path.Combine(manifestFolder, "actions.json");
+            var appManifestPath = Path.Combine(manifestFolder, SteamVRManifestFolder.AppManifest);
 
             if (!File.Exists(actionManifestPath))
             {

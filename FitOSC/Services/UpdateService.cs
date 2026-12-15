@@ -26,9 +26,9 @@ public sealed class UpdateService : IHostedService, IDisposable
 {
     private const string RepoUrl = "https://github.com/Duinrahaic/FitOSC";
 
-    // Velopack channel names: stable releases are packed on the default Windows channel.
-    private const string StableChannel = "win";
-    private const string DevChannel = "dev";
+    // Velopack channel names. Both platforms share each GitHub release, so every channel belongs to one platform.
+    private static readonly string StableChannel = OperatingSystem.IsWindows() ? "win" : "linux";
+    private static readonly string DevChannel = OperatingSystem.IsWindows() ? "dev" : "linux-dev";
 
     private static readonly TimeSpan CheckInterval = TimeSpan.FromHours(6);
 
@@ -43,7 +43,7 @@ public sealed class UpdateService : IHostedService, IDisposable
 
     public string CurrentVersion { get; } = ReadAssemblyVersion();
 
-    /// <summary>False when running a build that Setup did not install, such as one started from the IDE.</summary>
+    /// <summary>False when running a build that isn't from Setup or an AppImage, such as one started from the IDE.</summary>
     public bool IsInstalled => _manager is not null;
 
     /// <summary>The channel the running build was packed for.</summary>
@@ -62,8 +62,7 @@ public sealed class UpdateService : IHostedService, IDisposable
         _configService = configService;
         _logger = logger;
 
-        // Both release channels currently contain Windows installers.
-        if (!OperatingSystem.IsWindows() || !new UpdateManager(new GithubSource(RepoUrl, null, false)).IsInstalled)
+        if (!new UpdateManager(new GithubSource(RepoUrl, null, false)).IsInstalled)
             return;
 
         InstalledChannel = VelopackLocator.Current.Channel == DevChannel ? UpdateChannel.Dev : UpdateChannel.Stable;

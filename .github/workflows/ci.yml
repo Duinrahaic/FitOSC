@@ -1,4 +1,4 @@
-# Stage Windows packages and the Linux archive together for review before publishing.
+# Stage the Windows and Linux packages together for review before publishing.
 name: Release (Windows and Linux)
 
 on:
@@ -82,6 +82,7 @@ jobs:
         if: steps.release_check.outputs.already_published != 'true'
         with:
           version: ${{ steps.version.outputs.version }}
+          channel: linux
 
   release:
     needs: linux
@@ -97,6 +98,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: linux-x64
+          path: releases-linux
 
       - name: Set up .NET
         uses: actions/setup-dotnet@v6
@@ -113,18 +115,9 @@ jobs:
         shell: pwsh
         run: ./installer/New-SplashImage.ps1 -Version $env:RELEASE_VERSION -OutputPath ./splash.png
 
-      # The previous release lets vpk build a delta package, so installed apps download only what changed.
-      - name: Download previous release
-        run: vpk download github --repoUrl https://github.com/${{ github.repository }} --token ${{ secrets.GITHUB_TOKEN }} --outputDir ./releases
-
-      - name: Pack installer and update packages
-        run: >-
-          vpk pack --packId FitOSC --packVersion $env:RELEASE_VERSION --packDir ./publish --mainExe FitOSC.exe
-          --packTitle FitOSC --packAuthors Duinrahaic --icon ./FitOSC/Assets/icon.ico
-          --splashImage ./splash.png --splashProgressColor "#4caf50" --outputDir ./releases
-
-      # Velopack refuses --merge when a release already contains releases.win.json, so clear stale assets
-      # from any existing draft for this tag before restaging (preserving the draft and its patch notes).
+      # Clear stale assets from any existing draft for this tag before restaging (preserving the draft and its patch
+      # notes). Velopack refuses --merge when a release already contains the channel's feed, and the download below
+      # would otherwise fetch the draft's own package, which vpk pack rejects as an existing version.
       - name: Clear stale assets on existing draft release
         shell: pwsh
         env:
@@ -144,13 +137,24 @@ jobs:
             }
           }
 
+      # The previous release lets vpk build a delta package, so installed apps download only what changed.
+      - name: Download previous release
+        run: vpk download github --repoUrl https://github.com/${{ github.repository }} --token ${{ secrets.GITHUB_TOKEN }} --outputDir ./releases
+
+      - name: Pack installer and update packages
+        run: >-
+          vpk pack --packId FitOSC --packVersion $env:RELEASE_VERSION --packDir ./publish --mainExe FitOSC.exe
+          --packTitle FitOSC --packAuthors Duinrahaic --icon ./FitOSC/Assets/icon.ico
+          --splashImage ./splash.png --splashProgressColor "#4caf50" --outputDir ./releases
+
       - name: Stage GitHub draft release
         run: >-
           vpk upload github --repoUrl https://github.com/${{ github.repository }} --token ${{ secrets.GITHUB_TOKEN }}
           --outputDir ./releases --tag $env:RELEASE_TAG --targetCommitish ${{ github.sha }}
           --releaseName "FitOSC $env:RELEASE_VERSION" --merge
 
-      - name: Attach Linux build to draft release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload $env:RELEASE_TAG FitOSC-linux-x64.tar.gz
+      - name: Add Linux packages to draft release
+        run: >-
+          vpk upload github --repoUrl https://github.com/${{ github.repository }} --token ${{ secrets.GITHUB_TOKEN }}
+          --outputDir ./releases-linux --channel linux --tag $env:RELEASE_TAG --targetCommitish ${{ github.sha }}
+          --releaseName "FitOSC $env:RELEASE_VERSION" --merge
