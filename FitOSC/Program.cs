@@ -1,5 +1,4 @@
-﻿using System.Diagnostics;
-using FitOSC.Services;
+﻿using FitOSC.Services;
 using FitOSC.Services.Diagnostics;
 using FitOSC.Services.SteamVRDriver;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -33,13 +32,10 @@ internal class Program
             return;
         }
 
-        using var globalMutex = new Mutex(true, OperatingSystem.IsWindows() ? @"Local\FitOSC.exe" : "FitOSC", out var mutexSuccess);
-        if (!mutexSuccess)
-        {
-            Debug.Print("App is already running. Quitting...");
+        using var instance = SingleInstance.ClaimOrShowOpenWindow();
+        if (instance == null)
             return;
-        }
 
-        App.Run(args);
+        App.Run(args, instance);
     }
 }

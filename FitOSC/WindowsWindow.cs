@@ -22,6 +22,12 @@ internal static class WindowsWindow
 
     public static void ShowError(string message) => MessageBoxW(IntPtr.Zero, message, "FitOSC Fatal Error", 0x10);
 
+    public static void AllowOthersToTakeFocus()
+    {
+        const uint anyProcess = 0xFFFFFFFF;
+        AllowSetForegroundWindow(anyProcess);
+    }
+
     // Photino's Windows size includes decorations; GTK's size is the content area.
     private static void SetContentSize(PhotinoWindow window)
     {
@@ -66,6 +72,10 @@ internal static class WindowsWindow
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr handle, int attribute, ref int value, int size);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool AllowSetForegroundWindow(uint processId);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
     private static extern int MessageBoxW(IntPtr owner, string text, string caption, uint type);
