@@ -23,7 +23,7 @@ env:
 jobs:
   linux:
     if: github.ref == 'refs/heads/development'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # SteamOS is too old to run libraries bundled from a newer Ubuntu.
     permissions:
       contents: read
     timeout-minutes: 30

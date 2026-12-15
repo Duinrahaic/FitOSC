@@ -1,3 +1,4 @@
 # Built inside Linux, where CRLF breaks them.
 *.sh text eol=lf
 SteamVRDriver/src/exports.map text eol=lf
+.github/actions/build-linux/AppRun text eol=lf

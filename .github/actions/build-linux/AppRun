@@ -1,0 +1,11 @@
+#!/bin/sh
+# The bundled WebKitGTK finds its helper processes relative to usr; create-appdir.sh sets that path.
+cd "$(dirname "$(readlink -f "$0")")/usr" || exit 1
+lib="$PWD/lib/$(uname -m)-linux-gnu"
+export GDK_PIXBUF_MODULE_FILE="$lib/gdk-pixbuf-loaders.cache"
+export GST_PLUGIN_SYSTEM_PATH_1_0="$lib/gstreamer-1.0"
+export GST_PLUGIN_SCANNER_1_0="$lib/gstreamer-1.0/gst-plugin-scanner"
+export GST_REGISTRY_1_0="${XDG_CACHE_HOME:-$HOME/.cache}/FitOSC/gstreamer.bin"
+# On Wayland, WebKitGTK can send buffers the desktop rejects, which closes the app. X11 keeps GPU drawing.
+export GDK_BACKEND=x11,wayland
+exec ./bin/FitOSC "$@"
