@@ -16,7 +16,7 @@ public partial class AppStateService
         WalkingModeConfig = new WalkingModeConfiguration
         {
             MaxSpeed = walking.MaxSpeed,
-            Output = walking.GetEffectiveOutput(),
+            Output = walking.Output,
             WalkingTrim = walking.DefaultTrim,
             Steering = walking.Steering,
             SmoothingFactor = walking.SmoothingFactor,

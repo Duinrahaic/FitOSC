@@ -12,6 +12,14 @@ runs:
       with:
         dotnet-version: '8.0.x'
 
+    # SteamVR runs its drivers inside Valve's sniper runtime (glibc 2.31), which is older than this runner.
+    # The publish step below picks up the library instead of rebuilding it.
+    - name: Build the SteamVR driver
+      shell: bash
+      run: |
+        docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/SteamVRDriver:/driver" \
+          registry.gitlab.steamos.cloud/steamrt/sniper/sdk:3.0.20261110.268881 sh /driver/build-linux.sh
+
     - name: Package Linux x64
       shell: bash
       env:
@@ -19,6 +27,9 @@ runs:
       run: |
         dotnet publish FitOSC/FitOSC.csproj --configuration Release --runtime linux-x64 --self-contained --output ./publish/FitOSC -p:Version="$VERSION"
         test -x ./publish/FitOSC/FitOSC
+        newest_glibc=$(objdump -T ./publish/FitOSC/SteamVR/driver/fitosc/bin/linux64/driver_fitosc.so | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -1)
+        echo "The SteamVR driver needs $newest_glibc"
+        printf '%s\n' "$newest_glibc" GLIBC_2.31 | sort -VC
         tar -czf FitOSC-linux-x64.tar.gz -C publish FitOSC
 
     - uses: actions/upload-artifact@v7

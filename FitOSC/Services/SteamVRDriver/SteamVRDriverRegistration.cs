@@ -11,13 +11,25 @@ public sealed class SteamVRDriverRegistration(ILogger logger)
 {
     private static readonly TimeSpan VrPathRegTimeout = TimeSpan.FromSeconds(10);
 
-    // SteamVR keeps a loaded driver's DLL open, so it runs from a copy outside the app folder that updates replace.
+    private static readonly string Platform = OperatingSystem.IsWindows() ? "win64" : "linux64";
+    private static readonly string DriverLibrary = OperatingSystem.IsWindows() ? "driver_fitosc.dll" : "driver_fitosc.so";
+    private static readonly string VrPathReg = OperatingSystem.IsWindows() ? "vrpathreg.exe" : "vrpathreg";
+    private static readonly StringComparison PathComparison =
+        OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
+    // %LOCALAPPDATA%\openvr on Windows, $XDG_CONFIG_HOME/openvr or ~/.config/openvr on Linux.
+    private static readonly string VrPathsFile = Path.Combine(
+        Environment.GetFolderPath(OperatingSystem.IsWindows()
+            ? Environment.SpecialFolder.LocalApplicationData
+            : Environment.SpecialFolder.ApplicationData), "openvr", "openvrpaths.vrpath");
+
+    // SteamVR keeps a loaded driver's library open, so it runs from a copy outside the app folder that updates replace.
     private static readonly string BundledDriverPath = Path.Combine(AppContext.BaseDirectory, "SteamVR", "driver", "fitosc");
     private static readonly string InstalledDriverPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FitOSC", "SteamVRDriver", "fitosc");
 
-    // A build can leave the driver folder behind without the DLL, so the DLL is what marks the driver as bundled.
-    public static bool IsBundled => File.Exists(Path.Combine(BundledDriverPath, "bin", "win64", "driver_fitosc.dll"));
+    // A build can leave the driver folder behind without the library, so the library is what marks the driver as bundled.
+    public static bool IsBundled => File.Exists(Path.Combine(BundledDriverPath, "bin", Platform, DriverLibrary));
 
     /// <summary>
     /// Copies the bundled driver into place and registers it, or unregisters it when this build doesn't ship one.
@@ -55,7 +67,7 @@ public sealed class SteamVRDriverRegistration(ILogger logger)
             try
             {
                 Directory.CreateDirectory(targetInfo.DirectoryName!);
-                File.Copy(source, target, overwrite: true);
+                ReplaceFile(source, target);
             }
             catch (IOException ex)
             {
@@ -63,6 +75,21 @@ public sealed class SteamVRDriverRegistration(ILogger logger)
                 logger.LogWarning("Could not update {File} while SteamVR is using it: {Message}", target, ex.Message);
             }
         }
+    }
+
+    private static void ReplaceFile(string source, string target)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            File.Copy(source, target, overwrite: true);
+            return;
+        }
+
+        // Linux lets a loaded library be overwritten, which would crash SteamVR. Renaming a new file into place leaves
+        // the running one intact.
+        var staged = target + ".new";
+        File.Copy(source, staged, overwrite: true);
+        File.Move(staged, target, overwrite: true);
     }
 
     private bool RunVrPathReg(string command)
@@ -77,6 +104,9 @@ public sealed class SteamVRDriverRegistration(ILogger logger)
         var startInfo = new ProcessStartInfo(vrPathReg) { CreateNoWindow = true, UseShellExecute = false };
         startInfo.ArgumentList.Add(command);
         startInfo.ArgumentList.Add(InstalledDriverPath);
+        // On Linux vrpathreg needs the SteamVR libraries beside it.
+        if (!OperatingSystem.IsWindows())
+            startInfo.Environment["LD_LIBRARY_PATH"] = Path.GetDirectoryName(vrPathReg);
         try
         {
             using var process = Process.Start(startInfo)!;
@@ -98,7 +128,7 @@ public sealed class SteamVRDriverRegistration(ILogger logger)
     /// <summary>Finds vrpathreg through the SteamVR runtime listed in openvrpaths.vrpath.</summary>
     private string? FindVrPathReg() =>
         ReadVrPaths("runtime")?
-            .Select(runtime => Path.Combine(runtime, "bin", "win64", "vrpathreg.exe"))
+            .Select(runtime => Path.Combine(runtime, "bin", Platform, VrPathReg))
             .FirstOrDefault(File.Exists);
 
     /// <summary>
@@ -113,7 +143,7 @@ public sealed class SteamVRDriverRegistration(ILogger logger)
 
         var installed = Path.TrimEndingDirectorySeparator(Path.GetFullPath(InstalledDriverPath));
         return drivers.Any(driver => NormalizedPath(driver) is { } path &&
-            string.Equals(path, installed, StringComparison.OrdinalIgnoreCase));
+            string.Equals(path, installed, PathComparison));
     }
 
     /// <summary>The full path without a trailing separator, or null for an entry that is not a valid path.</summary>
@@ -132,13 +162,12 @@ public sealed class SteamVRDriverRegistration(ILogger logger)
     /// <summary>Reads one path list from SteamVR's openvrpaths.vrpath, or null when the file can't be read.</summary>
     private List<string>? ReadVrPaths(string property)
     {
-        var pathsFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "openvr", "openvrpaths.vrpath");
-        if (!File.Exists(pathsFile))
+        if (!File.Exists(VrPathsFile))
             return [];
 
         try
         {
-            using var document = JsonDocument.Parse(File.ReadAllText(pathsFile));
+            using var document = JsonDocument.Parse(File.ReadAllText(VrPathsFile));
             if (document.RootElement.ValueKind != JsonValueKind.Object
                 || !document.RootElement.TryGetProperty(property, out var paths)
                 || paths.ValueKind != JsonValueKind.Array)
@@ -152,7 +181,7 @@ public sealed class SteamVRDriverRegistration(ILogger logger)
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
-            logger.LogWarning("Could not read {File}: {Message}", pathsFile, ex.Message);
+            logger.LogWarning("Could not read {File}: {Message}", VrPathsFile, ex.Message);
             return null;
         }
     }
