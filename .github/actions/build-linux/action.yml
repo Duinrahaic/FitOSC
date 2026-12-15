@@ -1,0 +1,31 @@
+name: Build Linux x64
+description: Package the self-contained Linux desktop app for a GitHub release.
+inputs:
+  version:
+    description: Version shared with the Windows build
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-dotnet@v6
+      with:
+        dotnet-version: '8.0.x'
+
+    - name: Package Linux x64
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+      run: |
+        dotnet publish FitOSC/FitOSC.csproj --configuration Release --runtime linux-x64 --self-contained --output ./publish/FitOSC -p:Version="$VERSION"
+        test -x ./publish/FitOSC/FitOSC
+        tar -czf FitOSC-linux-x64.tar.gz -C publish FitOSC
+
+    - uses: actions/upload-artifact@v7
+      with:
+        name: linux-x64
+        path: FitOSC-linux-x64.tar.gz
+        if-no-files-found: error
+        compression-level: 0
+        retention-days: 7
+        overwrite: true
