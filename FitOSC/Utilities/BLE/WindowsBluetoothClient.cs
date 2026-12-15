@@ -975,7 +975,18 @@ namespace FitOSC.Utilities.BLE
             if (!_characteristics.TryGetValue(characteristicUuid, out var characteristic))
                 return null;
 
-            var result = await characteristic.ReadValueAsync().AsTask(cancellationToken);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(ReadTimeout);
+            GattReadResult result;
+            try
+            {
+                result = await characteristic.ReadValueAsync().AsTask(timeout.Token);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                logger.LogWarning("{Uuid} did not answer a read within {Timeout} s", characteristicUuid, ReadTimeout.TotalSeconds);
+                return null;
+            }
             if (result.Status != GattCommunicationStatus.Success)
                 return null;
 
