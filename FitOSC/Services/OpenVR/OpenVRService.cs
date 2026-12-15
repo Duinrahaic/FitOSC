@@ -151,6 +151,11 @@ public class OpenVRService(IServiceProvider services) : IHostedService, IDisposa
                 {
                     _logger?.LogWarning("Failed to register app manifest (non-critical): {Error}", appError);
                 }
+                else if (!OpenVR.Applications.IsApplicationInstalled(AppKey))
+                {
+                    // SteamVR reports no error when it skips an app in the manifest.
+                    _logger?.LogWarning("SteamVR skipped the FitOSC app manifest; vrserver.txt has the reason");
+                }
                 else
                 {
                     _logger?.LogInformation("FitOSC registered with SteamVR");
