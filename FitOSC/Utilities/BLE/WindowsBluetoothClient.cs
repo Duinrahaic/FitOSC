@@ -46,8 +46,9 @@ namespace FitOSC.Utilities.BLE
         private readonly ConcurrentDictionary<Guid, GattCharacteristic> _characteristics = new();
         private readonly ConcurrentDictionary<Guid, TypedEventHandler<GattCharacteristic, GattValueChangedEventArgs>> _subscriptions = new();
 
-        // Services other than the connected one that own cached characteristics; released at teardown.
-        private readonly List<GattDeviceService> _otherServices = new();
+        // Every service listed while connected. Windows hands out the same objects each time, the session's own included,
+        // so disposing one closes the characteristics in use through it; only teardown releases them.
+        private readonly List<GattDeviceService> _listedServices = new();
 
         private static readonly TimeSpan UnsubscribeTimeout = TimeSpan.FromSeconds(2);
 
@@ -299,16 +300,27 @@ namespace FitOSC.Utilities.BLE
         }
 
         /// <summary>
-        /// Logs the connected device's services and the Device Information fields it marks readable, from Windows' cache
-        /// and without holding up the connection. The session's own service object is left open.
+        /// Lists the connected device's services from Windows' cache. Teardown releases them; callers must not.
         /// </summary>
-        private async Task DescribeConnectedDeviceAsync(BluetoothLEDevice device, Guid sessionService)
+        private async Task<GattDeviceServicesResult> ListServicesAsync(BluetoothLEDevice device,
+            CancellationToken cancellationToken = default)
+        {
+            var result = await device.GetGattServicesAsync(BluetoothCacheMode.Cached).AsTask(cancellationToken);
+            lock (_listedServices)
+                _listedServices.AddRange(result.Services);
+            return result;
+        }
+
+        /// <summary>
+        /// Logs the connected device's services and the Device Information fields it marks readable, from Windows' cache
+        /// and without holding up the connection.
+        /// </summary>
+        private async Task DescribeConnectedDeviceAsync(BluetoothLEDevice device)
         {
             var label = Describe(device);
-            GattDeviceServicesResult? services = null;
             try
             {
-                services = await device.GetGattServicesAsync(BluetoothCacheMode.Cached);
+                var services = await ListServicesAsync(device);
                 if (services.Status != GattCommunicationStatus.Success)
                 {
                     logger.LogDebug("Could not list the services on {Name}: {Status}", label, services.Status);
@@ -358,11 +370,6 @@ namespace FitOSC.Utilities.BLE
             catch (Exception ex)
             {
                 logger.LogDebug(ex, "Could not describe {Name}", label);
-            }
-            finally
-            {
-                foreach (var service in services?.Services.Where(service => service.Uuid != sessionService) ?? [])
-                    service.Dispose();
             }
         }
 
@@ -501,7 +508,7 @@ namespace FitOSC.Utilities.BLE
                 _device.Name, FormatAddress(address), serviceUuid, _device.ConnectionStatus);
             StartSignalWatcher(address);
             if (_described.TryAdd(address, true))
-                _ = DescribeConnectedDeviceAsync(_device, _service.Uuid);
+                _ = DescribeConnectedDeviceAsync(_device);
             return true;
         }
 
@@ -789,7 +796,6 @@ namespace FitOSC.Utilities.BLE
 
         /// <summary>
         /// Searches the connected device's services, other than the one used to connect, for a characteristic.
-        /// The service that owns it is kept until teardown; every other enumerated service is released.
         /// </summary>
         private async Task<GattCharacteristic?> FindCharacteristicInOtherServicesAsync(Guid characteristicUuid,
             CancellationToken cancellationToken)
@@ -797,45 +803,27 @@ namespace FitOSC.Utilities.BLE
             if (_device == null)
                 return null;
 
-            var services = await _device.GetGattServicesAsync().AsTask(cancellationToken);
+            var services = await ListServicesAsync(_device, cancellationToken);
             if (services.Status != GattCommunicationStatus.Success)
             {
                 logger.LogWarning("Failed to enumerate GATT services: {Status}", services.Status);
                 return null;
             }
 
-            GattCharacteristic? found = null;
-            GattDeviceService? owner = null;
-            try
+            foreach (var service in services.Services)
             {
-                foreach (var service in services.Services)
-                {
-                    if (service.Uuid == _lastServiceUuid)
-                        continue;
+                if (service.Uuid == _lastServiceUuid)
+                    continue;
 
-                    var result = await service.GetCharacteristicsForUuidAsync(characteristicUuid).AsTask(cancellationToken);
-                    if (result.Status == GattCommunicationStatus.Success && result.Characteristics.Count > 0)
-                    {
-                        logger.LogDebug("Found characteristic {Uuid} in service {ServiceUuid}", characteristicUuid, service.Uuid);
-                        found = result.Characteristics[0];
-                        owner = service;
-                        lock (_otherServices)
-                            _otherServices.Add(service);
-                        break;
-                    }
-                }
-            }
-            finally
-            {
-                // Released even when the search fails part-way.
-                foreach (var service in services.Services)
+                var result = await service.GetCharacteristicsForUuidAsync(characteristicUuid).AsTask(cancellationToken);
+                if (result.Status == GattCommunicationStatus.Success && result.Characteristics.Count > 0)
                 {
-                    if (service != owner)
-                        service.Dispose();
+                    logger.LogDebug("Found characteristic {Uuid} in service {ServiceUuid}", characteristicUuid, service.Uuid);
+                    return result.Characteristics[0];
                 }
             }
 
-            return found;
+            return null;
         }
 
         public override async Task UnsubscribeAsync(Guid characteristicUuid)
@@ -873,7 +861,7 @@ namespace FitOSC.Utilities.BLE
             output.AppendLine();
 
             // Get all services
-            var servicesResult = await _device.GetGattServicesAsync();
+            var servicesResult = await ListServicesAsync(_device);
             if (servicesResult.Status != GattCommunicationStatus.Success)
             {
                 return output.ToString() + "Error: Could not retrieve services";
@@ -882,33 +870,22 @@ namespace FitOSC.Utilities.BLE
             output.AppendLine($"Services Found: {servicesResult.Services.Count}");
             output.AppendLine("─────────────────────────────────────────────");
 
-            // Windows hands back the session's own service object among these, so disposing it would close the session's
-            // characteristics; only the others are released once described.
-            var sessionService = _service.Uuid;
-            try
+            foreach (var service in servicesResult.Services)
             {
-                foreach (var service in servicesResult.Services)
+                output.AppendLine($"\n📦 Service UUID: {service.Uuid}");
+
+                // Get characteristics for this service
+                var charResult = await service.GetCharacteristicsAsync();
+                if (charResult.Status == GattCommunicationStatus.Success)
                 {
-                    output.AppendLine($"\n📦 Service UUID: {service.Uuid}");
+                    output.AppendLine($"   Characteristics: {charResult.Characteristics.Count}");
 
-                    // Get characteristics for this service
-                    var charResult = await service.GetCharacteristicsAsync();
-                    if (charResult.Status == GattCommunicationStatus.Success)
+                    foreach (var characteristic in charResult.Characteristics)
                     {
-                        output.AppendLine($"   Characteristics: {charResult.Characteristics.Count}");
-
-                        foreach (var characteristic in charResult.Characteristics)
-                        {
-                            output.AppendLine($"   ├─ {characteristic.Uuid}");
-                            output.AppendLine($"   │  Properties: {characteristic.CharacteristicProperties}");
-                        }
+                        output.AppendLine($"   ├─ {characteristic.Uuid}");
+                        output.AppendLine($"   │  Properties: {characteristic.CharacteristicProperties}");
                     }
                 }
-            }
-            finally
-            {
-                foreach (var service in servicesResult.Services.Where(service => service.Uuid != sessionService))
-                    service.Dispose();
             }
 
             return output.ToString();
@@ -1066,11 +1043,11 @@ namespace FitOSC.Utilities.BLE
                 _subscriptions.Clear();
                 _characteristics.Clear();
 
-                lock (_otherServices)
+                lock (_listedServices)
                 {
-                    foreach (var service in _otherServices)
+                    foreach (var service in _listedServices)
                         service.Dispose();
-                    _otherServices.Clear();
+                    _listedServices.Clear();
                 }
 
                 try

@@ -22,8 +22,8 @@ command, sub-command (not for `Q`), data, `(sum of command, sub and data) XOR 5A
 - Reads the incline step from the Fitness Machine Service (`2ad5`) at connect; the log shows
   `UREVO reported incline step …`. Incline moves by that step and is rounded to it before it is sent. Without a
   reported step it is 1 %.
-- A URTM036 reports a 1.0 % step. It and the CyberWalk (URTM051) drop any fraction of a percent: told 0.9 %, the deck
-  goes to 0 %. The CyberWalk's reported step has not been read yet.
+- The URTM036 and the CyberWalk (URTM051) report a 1.0 % step and drop any fraction of a percent: told 0.9 %, the deck
+  goes to 0 %.
 
 | Value | Status field | Shown as |
 |---|---|---|

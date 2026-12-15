@@ -48,11 +48,7 @@ public abstract class TreadmillService : ITreadmillService
     {
         Client = client;
         AppState = appState;
-        Client.ConnectionLost += reason =>
-        {
-            if (!_closed)
-                ConnectionLost?.Invoke(reason);
-        };
+        Client.ConnectionLost += RaiseConnectionLost;
     }
 
     public abstract Task<bool> ConnectAsync(string deviceName, CancellationToken cancellationToken);
@@ -67,6 +63,14 @@ public abstract class TreadmillService : ITreadmillService
     public abstract Task SendCommandAsync(byte[] command);
     public abstract TreadmillTelemetry TranslateData(byte[] data);
     public Task<string> GetDeviceInfoAsync() => Client.GetDeviceInfoAsync();
+
+    /// <summary>Reports that the session can't go on, so the manager reconnects.</summary>
+    protected void RaiseConnectionLost(string reason)
+    {
+        if (!_closed)
+            ConnectionLost?.Invoke(reason);
+    }
+
     protected void RaiseData(TreadmillTelemetry telemetry) => Publish(() => AppState.PublishTreadmillData(telemetry));
     protected void RaiseState(TreadmillState state) => Publish(() => AppState.PublishTreadmillState(state));
     protected void RaiseConfiguration(TreadmillConfiguration config) => Publish(() => AppState.PublishTreadmillConfiguration(config));
