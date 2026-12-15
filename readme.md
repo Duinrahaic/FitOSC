@@ -75,6 +75,7 @@ FitOSC is built on the shoulders of these open-source libraries:
 - [LucHeart.CoreOSC](https://github.com/LucHeart/CoreOSC-UTF8-ASYNC) - OSC protocol implementation for .NET.
 - [OscQueryLibrary](https://github.com/Natsumi-sama/OscQueryLibrary) - OSCQuery auto-negotiation library for VRChat.
 - [NAudio](https://github.com/naudio/NAudio) - Audio and MIDI library for .NET.
+- [Tmds.DBus](https://github.com/tmds/Tmds.DBus) - D-Bus client for Bluetooth on Linux.
 - [Noise.NET](https://github.com/Metalnem/noise) - Noise Protocol implementation for encrypted ESPHome connections.
 - [libsodium](https://github.com/jedisct1/libsodium) - Cryptography library.
 - [Protocol Buffers](https://github.com/protocolbuffers/protobuf) - Message serialization for the ESPHome native API.

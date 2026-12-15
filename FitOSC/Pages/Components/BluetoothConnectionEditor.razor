@@ -9,7 +9,7 @@
         <span class="bt-connection-label" id="@(_id + "-type")">Connect via</span>
         <div class="bt-connection-choice" role="radiogroup" aria-labelledby="@(_id + "-type")">
             <label>
-                <input type="radio" name="@(_id + "-type")" disabled="@(Disabled || !BluetoothConnectionSettings.LocalSupported)"
+                <input type="radio" name="@(_id + "-type")" disabled="@Disabled"
                        checked="@(Settings.Type == BluetoothConnectionType.Local)"
                        @onchange="() => SetType(BluetoothConnectionType.Local)" />
                 <span><i class="fa-solid fa-desktop" aria-hidden="true"></i>This PC</span>
