@@ -14,7 +14,7 @@
 }
 
 @* Takes the live readout's place while the belt is idle, showing the selected session *@
-<div class="treadmill-display-history @(Visible ? "visible" : "")" style="--slot: @((int)_stat)">
+<div @ref="_row" class="treadmill-display-history @(Visible ? "visible" : "")" style="--slot: @((int)_stat)">
     @foreach (var stat in Enum.GetValues<HistoryStat>())
     {
         <button type="button" class="treadmill-info-box-item @(stat == _stat ? "active" : "")"
@@ -42,6 +42,7 @@
     private bool _historyShown;
     private int _rotationVersion;
     private MeasurementType _units;
+    private ElementReference _row;
     private DotNetObjectReference<SessionHistory>? _callbacks;
 
     private bool Visible => _sessions.Count > 0 && _idle;
@@ -64,7 +65,7 @@
         if (firstRender)
         {
             _callbacks = DotNetObjectReference.Create(this);
-            await JS.InvokeVoidAsync("TreadmillDisplay.setHistoryCallbacks", _callbacks);
+            await JS.InvokeVoidAsync("TreadmillDisplay.setHistoryCallbacks", _callbacks, _row);
         }
 
         var visible = Visible;

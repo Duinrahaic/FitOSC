@@ -54,9 +54,10 @@ window.TreadmillDisplay = {
     historyIntersections: [],
     historyDirty: false,
     pointerDirty: false,
-    historyHeld: false,
+    historyEvents: null,
+    historyRoot: null,
     rotationInterval: 10000,
-    nextRotation: 0,
+    rotationTimer: null,
     historyMaxHeight: 4.2,
     historyMaxSpacing: 2.05,
     // Easing rates per second: rise gently while idle, clear out fast when the belt starts
@@ -366,14 +367,6 @@ window.TreadmillDisplay = {
                 this.historyCallbacks?.invokeMethodAsync('SelectSession', this.historyHovered);
         }, options);
 
-        // Hold the current stat anywhere over the display, including the header.
-        const root = container.parentElement;
-        this.historyHeld = root.matches(':hover');
-        root.addEventListener('mouseenter', () => this.historyHeld = true, options);
-        root.addEventListener('mouseleave', () => {
-            this.historyHeld = false;
-            this.nextRotation = performance.now() + this.rotationInterval;
-        }, options);
         this.buildHistoryColumns();
     },
 
@@ -457,9 +450,9 @@ window.TreadmillDisplay = {
     // columns: oldest first, each { height (0-1 of the tallest), value, date, time }
     setHistory: function(columns, selected, visible, rotationVersion) {
         const countChanged = columns.length !== this.history.columns.length;
-        if (visible && rotationVersion !== this.history.rotationVersion)
-            this.nextRotation = performance.now() + this.rotationInterval;
+        const resetRotation = visible !== this.history.visible || rotationVersion !== this.history.rotationVersion;
         this.history = { columns, selected, visible, rotationVersion };
+        if (resetRotation) this.resetHistoryRotation();
         this.historyDirty = true;
 
         if (!this.renderer) return;
@@ -471,8 +464,34 @@ window.TreadmillDisplay = {
         }
     },
 
-    setHistoryCallbacks: function(callbacks) {
+    // The Razor row can outlive a failed WebGL initialization, so it owns the rotation clock.
+    setHistoryCallbacks: function(callbacks, row) {
+        this.historyEvents?.abort();
         this.historyCallbacks = callbacks ?? null;
+        this.historyRoot = row?.parentElement ?? null;
+        if (!callbacks) {
+            clearInterval(this.rotationTimer);
+            this.historyEvents = null;
+            this.history = { columns: [], selected: -1, visible: false, rotationVersion: 0 };
+            return;
+        }
+
+        this.historyEvents = new AbortController();
+        const options = { signal: this.historyEvents.signal };
+        const reset = () => this.resetHistoryRotation();
+        this.historyRoot.addEventListener('mouseenter', reset, options);
+        this.historyRoot.addEventListener('mouseleave', reset, options);
+        document.addEventListener('visibilitychange', reset, options);
+        reset();
+    },
+
+    resetHistoryRotation: function() {
+        clearInterval(this.rotationTimer);
+        if (!this.history.visible || !this.historyCallbacks || document.hidden || this.historyRoot.matches(':hover'))
+            return;
+
+        const version = this.history.rotationVersion;
+        this.rotationTimer = setInterval(() => this.historyCallbacks.invokeMethodAsync('Rotate', version), this.rotationInterval);
     },
 
     updateHistoryHover: function() {
@@ -498,11 +517,6 @@ window.TreadmillDisplay = {
     },
 
     updateHistory: function(now, deltaTime) {
-        if (this.history.visible && !this.historyHeld && now >= this.nextRotation) {
-            this.nextRotation = now + this.rotationInterval;
-            this.historyCallbacks?.invokeMethodAsync('Rotate', this.history.rotationVersion);
-        }
-
         if (this.historyDirty) this.layoutHistory(deltaTime);
         if (this.pointerDirty && (this.history.visible || this.historyHovered >= 0)) this.updateHistoryHover();
         if (!this.history.visible && !this.historyBlend) return;
@@ -584,7 +598,6 @@ window.TreadmillDisplay = {
             this.animationFrameId = null;
         } else if (this.animationFrameId === null) {
             this.lastFrameTime = this.nextFrameTime = 0;
-            this.nextRotation = performance.now() + this.rotationInterval;
             this.requestFrame();
         }
     },
@@ -640,6 +653,7 @@ window.TreadmillDisplay = {
     },
 
     dispose: function() {
+        this.setHistoryCallbacks();
         if (!this.renderer) return;
         this.events.abort();
         cancelAnimationFrame(this.animationFrameId);
@@ -663,9 +677,8 @@ window.TreadmillDisplay = {
         this.isWalkingModeEnabled = false;
         this.speed = this.targetSpeed = this.horizontal = this.targetHorizontal = this.gridOffset = 0;
         this.prevHorizontal = null;
-        this.history = { columns: [], selected: -1, visible: false, rotationVersion: 0 };
         this.historyBars.length = this.historyHits.length = this.historyIntersections.length = 0;
-        this.historyCallbacks = this.historyGlow = this.historyLabels = this.historyPointer = null;
+        this.historyGlow = this.historyLabels = this.historyPointer = null;
         this.historyRaycaster.camera = null;
         this.historyBlend = 0;
         this.historyDirty = this.pointerDirty = false;
