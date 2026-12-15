@@ -147,11 +147,14 @@ namespace FitOSC.Utilities.BLE
             CancellationToken cancellationToken = default);
 
         /// <summary>
-        /// Reads the current value of a given characteristic.
+        /// Reads the current value of a given characteristic. Drivers read optional values, so a device that doesn't
+        /// answer within <see cref="ReadTimeout"/> keeps its connection.
         /// </summary>
         /// <param name="characteristicUuid">The characteristic UUID to read from.</param>
-        /// <returns>The raw byte array read from the characteristic.</returns>
+        /// <returns>The raw byte array read from the characteristic, or null when it could not be read.</returns>
         public abstract Task<byte[]?> ReadAsync(Guid characteristicUuid, CancellationToken cancellationToken = default);
+
+        protected static readonly TimeSpan ReadTimeout = TimeSpan.FromSeconds(3);
 
         /// <summary>
         /// Disconnects from the current device and cleans up resources.

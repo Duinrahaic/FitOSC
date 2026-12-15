@@ -265,10 +265,12 @@ public sealed class ESPHomeBluetoothClient : BaseBluetoothClient
                 await DisconnectDeviceAsync();
                 return false;
             }
-            foreach (var characteristic in service.Characteristics)
+            // Some characteristics a driver uses live outside the service used to connect, whose own come first.
+            foreach (var characteristic in services.OrderByDescending(candidate => candidate == service)
+                         .SelectMany(candidate => candidate.Characteristics))
             {
                 var uuid = DecodeUuid(characteristic.Uuid, characteristic.ShortUuid);
-                _characteristics[uuid] = characteristic;
+                _characteristics.TryAdd(uuid, characteristic);
                 _handleUuids[characteristic.Handle] = uuid;
             }
             if (!session.IsConnected || _address != device.Address)
@@ -474,7 +476,8 @@ public sealed class ESPHomeBluetoothClient : BaseBluetoothClient
                     new BluetoothGATTReadRequest { Address = address, Handle = characteristic.Handle },
                     ApiMessageType.BluetoothGattReadResponse, BluetoothGATTReadResponse.Parser,
                     response => response.Address == address && response.Handle == characteristic.Handle,
-                    packet => GetGattFailure(packet, address, characteristic.Handle), cancellationToken);
+                    packet => GetGattFailure(packet, address, characteristic.Handle), cancellationToken,
+                    ReadTimeout, abortOnTimeout: false);
                 var value = response.Data.ToByteArray();
                 _trace.Read(characteristicUuid, value);
                 return value;
@@ -489,7 +492,7 @@ public sealed class ESPHomeBluetoothClient : BaseBluetoothClient
 
     /// <summary>
     /// Whether a GATT operation failed in the relay or the link: an error reply, a lost session, or a timeout, which
-    /// has already closed the session. Only the caller's own cancellation is not a failure.
+    /// has already closed the session unless the operation was a read. Only the caller's own cancellation is not a failure.
     /// </summary>
     private static bool IsOperationFailure(Exception ex, CancellationToken cancellationToken) =>
         ex is IOException or TimeoutException ||

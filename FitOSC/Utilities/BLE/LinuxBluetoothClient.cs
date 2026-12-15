@@ -488,7 +488,7 @@ public sealed class LinuxBluetoothClient(ILogger<LinuxBluetoothClient> logger) :
             return null;
         try
         {
-            var value = await ReadValueAsync(bluez, characteristic, OperationTimeout, cancellationToken);
+            var value = await ReadValueAsync(bluez, characteristic, ReadTimeout, cancellationToken);
             _trace.Read(characteristicUuid, value);
             return value;
         }
