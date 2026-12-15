@@ -36,12 +36,28 @@ runs:
         echo "The SteamVR driver needs $newest_glibc"
         printf '%s\n' "$newest_glibc" GLIBC_2.31 | sort -VC
 
-    - name: Install Velopack CLI
+    # WebKitGTK and what it loads are bundled from these packages. vpk needs squashfs-tools and zstd.
+    - name: Install packaging tools
       shell: bash
+      env:
+        LINUXDEPLOY_URL: https://github.com/linuxdeploy/linuxdeploy/releases/download/1-alpha-20251107-1/linuxdeploy-x86_64.AppImage
+        LINUXDEPLOY_SHA256: c20cd71e3a4e3b80c3483cef793cda3f4e990aca14014d23c544ca3ce1270b4d
       run: |
         sudo apt-get update
-        sudo apt-get install --yes squashfs-tools zstd # vpk needs these to build AppImages and deltas.
+        sudo apt-get install --yes --no-install-recommends libwebkit2gtk-4.1-0 libnotify4 librsvg2-common \
+          gstreamer1.0-plugins-base gstreamer1.0-plugins-good patchelf squashfs-tools zstd
+        mkdir -p ~/.local/bin
+        curl --fail --silent --show-error --location --output ~/.local/bin/linuxdeploy "$LINUXDEPLOY_URL"
+        echo "$LINUXDEPLOY_SHA256  $HOME/.local/bin/linuxdeploy" | sha256sum --check
+        chmod +x ~/.local/bin/linuxdeploy
+        echo "$HOME/.local/bin" >> "$GITHUB_PATH"
         dotnet tool install --global vpk --version 1.2.161
+
+    - name: Bundle WebKitGTK with FitOSC
+      shell: bash
+      env:
+        APPIMAGE_EXTRACT_AND_RUN: 1 # Runs linuxdeploy without FUSE, which the runner doesn't have.
+      run: bash "$GITHUB_ACTION_PATH/create-appdir.sh" ./publish ./FitOSC.AppDir
 
     # The previous build on this channel lets vpk build a delta package. --pre also covers stable releases: the
     # channel alone decides which feed is read. Without an earlier Linux build, this downloads nothing.
@@ -57,8 +73,8 @@ runs:
         VERSION: ${{ inputs.version }}
         CHANNEL: ${{ inputs.channel }}
       run: >-
-        vpk pack --packId FitOSC --packVersion "$VERSION" --packDir ./publish --mainExe FitOSC --runtime linux-x64
-        --packTitle FitOSC --packAuthors Duinrahaic --icon ./FitOSC/Assets/icon.png --channel "$CHANNEL"
+        vpk pack --packId FitOSC --packVersion "$VERSION" --packDir ./FitOSC.AppDir --mainExe FitOSC --runtime linux-x64
+        --packTitle FitOSC --packAuthors Duinrahaic --channel "$CHANNEL"
         --outputDir ./releases
 
     - uses: actions/upload-artifact@v7

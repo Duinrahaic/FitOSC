@@ -1,5 +1,11 @@
 ﻿@import "_variables";
 
+// Stands in for Impact, which only Windows and macOS include.
+@font-face {
+  font-family: Anton;
+  src: url("../fonts/anton/anton.woff2") format("woff2");
+}
+
 @keyframes pulse {
   0%, 100% {
     opacity: 0.4;
@@ -379,7 +385,8 @@
 			letter-spacing: 4px;
 			color: $color-text;
 			user-select: none;
-			font-family: fantasy;
+			font-family: Impact, Anton, fantasy;
+			line-height: 1.25;
 			height: 57px;
 		  }
 		  

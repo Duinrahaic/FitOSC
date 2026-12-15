@@ -340,6 +340,10 @@ html .app main {
   background: #121212;
 }
 
+@font-face {
+  font-family: Anton;
+  src: url("../fonts/anton/anton.woff2") format("woff2");
+}
 @keyframes pulse {
   0%, 100% {
     opacity: 0.4;
@@ -655,7 +659,8 @@ html .app main {
   letter-spacing: 4px;
   color: #e0e0e0;
   user-select: none;
-  font-family: fantasy;
+  font-family: Impact, Anton, fantasy;
+  line-height: 1.25;
   height: 57px;
 }
 .treadmill-interaction .treadmill-controls .treadmill-controls-group img {
