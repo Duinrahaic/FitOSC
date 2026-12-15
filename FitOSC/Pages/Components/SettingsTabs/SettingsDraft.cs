@@ -50,7 +50,7 @@ public sealed class SettingsDraft
         {
             DefaultMode = config.WalkingMode.DefaultMode,
             Steering = config.WalkingMode.Steering,
-            Output = config.WalkingMode.GetEffectiveOutput(),
+            Output = config.WalkingMode.Output,
             MaxSpeedKph = config.WalkingMode.MaxSpeed,
             DefaultTrim = config.WalkingMode.DefaultTrim,
             SmoothingFactor = config.WalkingMode.SmoothingFactor,

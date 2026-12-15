@@ -32,8 +32,7 @@ public static class ServiceExtensions
 
         // Register OpenVRService as both singleton (for injection) and hosted service (for auto-start)
         services.AddSingleton<SteamVRDriverService>();
-        if (OperatingSystem.IsWindows())
-            services.AddHostedService(sp => sp.GetRequiredService<SteamVRDriverService>());
+        services.AddHostedService(sp => sp.GetRequiredService<SteamVRDriverService>());
         services.AddSingleton<OpenVRService>();
         services.AddHostedService(sp => sp.GetRequiredService<OpenVRService>());
 

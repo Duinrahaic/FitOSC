@@ -108,8 +108,6 @@ public class WalkingModeSettings
     /// </summary>
     public LocomotionOutput Output { get; set; } = LocomotionOutput.Osc;
 
-    public LocomotionOutput GetEffectiveOutput() => OperatingSystem.IsWindows() ? Output : LocomotionOutput.Osc;
-
     /// <summary>
     /// Default walking trim (multiplier: 0.0 to 2.0)
     /// Values above 1.0 allow reaching full VRChat speed at lower treadmill speeds

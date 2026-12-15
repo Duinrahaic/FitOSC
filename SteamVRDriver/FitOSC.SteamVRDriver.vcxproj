@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- SteamVR driver that blends FitOSC movement into the left controller's thumbstick. Build with Visual Studio's
+<!-- The Windows build of the SteamVR driver that blends FitOSC movement into the left controller's thumbstick
+     (build-linux.sh is the Linux one). Build with Visual Studio's
      MSBuild (dotnet build cannot build C++); the output lands in fitosc\bin\win64, the layout SteamVR expects. -->
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
@@ -49,6 +50,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="src\driver.cpp" />
+    <ClCompile Include="src\input_hooks_windows.cpp" />
     <ClCompile Include="third_party\minhook\src\buffer.c" />
     <ClCompile Include="third_party\minhook\src\hook.c" />
     <ClCompile Include="third_party\minhook\src\trampoline.c" />

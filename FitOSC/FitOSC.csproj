@@ -95,32 +95,46 @@
     <ItemGroup>
       <Folder Include="Extensions\" />
     </ItemGroup>
-    <!-- The SteamVR driver is C++, which dotnet can't build, so Visual Studio's MSBuild is found with vswhere.
+    <!-- The SteamVR driver is C++, which dotnet can't build: Windows uses Visual Studio's MSBuild, found with vswhere,
+         and Linux uses g++ through build-linux.sh. Releases build the Linux driver in Valve's runtime first.
          It ships in SteamVR\driver\fitosc; SteamVRDriverService copies it out of the app folder before registering it. -->
     <PropertyGroup>
         <SteamVRDriverDir>$(MSBuildThisFileDirectory)..\SteamVRDriver\</SteamVRDriverDir>
-        <SteamVRDriverDll>$(SteamVRDriverDir)fitosc\bin\win64\driver_fitosc.dll</SteamVRDriverDll>
+        <SteamVRPlatform Condition="'$(RuntimeIdentifier)' == 'win-x64'">win64</SteamVRPlatform>
+        <SteamVRPlatform Condition="'$(RuntimeIdentifier)' == 'linux-x64'">linux64</SteamVRPlatform>
+        <SteamVRDriverFile Condition="'$(RuntimeIdentifier)' == 'win-x64'">driver_fitosc.dll</SteamVRDriverFile>
+        <SteamVRDriverFile Condition="'$(RuntimeIdentifier)' == 'linux-x64'">driver_fitosc.so</SteamVRDriverFile>
+        <SteamVRDriverLibrary>$(SteamVRDriverDir)fitosc\bin\$(SteamVRPlatform)\$(SteamVRDriverFile)</SteamVRDriverLibrary>
         <VsWhere>$(MSBuildProgramFiles32)\Microsoft Visual Studio\Installer\vswhere.exe</VsWhere>
     </PropertyGroup>
     <ItemGroup>
-        <SteamVRDriverSource Include="$(SteamVRDriverDir)src\**;$(SteamVRDriverDir)third_party\**;$(SteamVRDriverDir)FitOSC.SteamVRDriver.vcxproj" />
+        <SteamVRDriverSource Include="$(SteamVRDriverDir)src\**;$(SteamVRDriverDir)third_party\**;$(SteamVRDriverDir)FitOSC.SteamVRDriver.vcxproj;$(SteamVRDriverDir)build-linux.sh" />
     </ItemGroup>
-    <Target Name="BuildSteamVRDriver" BeforeTargets="BeforeBuild" Condition="'$(RuntimeIdentifier)' == 'win-x64'" Inputs="@(SteamVRDriverSource)" Outputs="$(SteamVRDriverDll)">
+    <Target Name="BuildSteamVRDriver" BeforeTargets="BeforeBuild" Condition="'$(RuntimeIdentifier)' == 'win-x64'" Inputs="@(SteamVRDriverSource)" Outputs="$(SteamVRDriverLibrary)">
         <Exec Condition="Exists('$(VsWhere)')" ConsoleToMSBuild="true" StandardOutputImportance="low"
               Command="&quot;$(VsWhere)&quot; -latest -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -find MSBuild\**\Bin\MSBuild.exe">
             <Output TaskParameter="ConsoleOutput" PropertyName="VsMSBuild" />
         </Exec>
         <Warning Condition="'$(VsMSBuild)' == ''" Text="Visual Studio C++ tools not found; building without the SteamVR driver." />
         <!-- This target only runs when the driver sources are newer than the DLL, so one left from an earlier build is stale. -->
-        <Delete Condition="'$(VsMSBuild)' == ''" Files="$(SteamVRDriverDll)" />
+        <Delete Condition="'$(VsMSBuild)' == ''" Files="$(SteamVRDriverLibrary)" />
         <Exec Condition="'$(VsMSBuild)' != ''" Command="&quot;$(VsMSBuild)&quot; &quot;$(SteamVRDriverDir)FitOSC.SteamVRDriver.vcxproj&quot; -p:Configuration=Release -p:Platform=x64 -nologo -v:m" />
     </Target>
-    <Target Name="IncludeSteamVRDriver" AfterTargets="BuildSteamVRDriver" BeforeTargets="AssignTargetPaths" Condition="'$(RuntimeIdentifier)' == 'win-x64' and Exists('$(SteamVRDriverDll)')">
+    <Target Name="BuildSteamVRDriverLinux" BeforeTargets="BeforeBuild" Condition="'$(RuntimeIdentifier)' == 'linux-x64' and $([MSBuild]::IsOSPlatform('Linux'))" Inputs="@(SteamVRDriverSource)" Outputs="$(SteamVRDriverLibrary)">
+        <Exec Command="command -v g++" ConsoleToMSBuild="true" StandardOutputImportance="low" IgnoreExitCode="true">
+            <Output TaskParameter="ConsoleOutput" PropertyName="GppPath" />
+        </Exec>
+        <Warning Condition="'$(GppPath)' == ''" Text="g++ not found; building without the SteamVR driver." />
+        <Delete Condition="'$(GppPath)' == ''" Files="$(SteamVRDriverLibrary)" />
+        <Exec Condition="'$(GppPath)' != ''" Command="sh &quot;$(SteamVRDriverDir)build-linux.sh&quot;" />
+    </Target>
+    <Target Name="IncludeSteamVRDriver" AfterTargets="BuildSteamVRDriver;BuildSteamVRDriverLinux" BeforeTargets="AssignTargetPaths" Condition="Exists('$(SteamVRDriverLibrary)')">
         <ItemGroup>
-            <_SteamVRDriverFile Include="$(SteamVRDriverDir)fitosc\**\*"
-                                Exclude="$(SteamVRDriverDir)fitosc\**\*.lib;$(SteamVRDriverDir)fitosc\**\*.exp;$(SteamVRDriverDir)fitosc\**\*.pdb" />
+            <!-- Only this platform's library: the other one can be there from another build. -->
+            <_SteamVRDriverFile Include="$(SteamVRDriverDir)fitosc\**\*" Exclude="$(SteamVRDriverDir)fitosc\bin\**\*" />
+            <_SteamVRDriverFile Include="$(SteamVRDriverLibrary)" LibraryDir="bin\$(SteamVRPlatform)\" />
             <ContentWithTargetPath Include="@(_SteamVRDriverFile)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"
-                                   ExcludeFromSingleFile="true" TargetPath="SteamVR\driver\fitosc\%(_SteamVRDriverFile.RecursiveDir)%(_SteamVRDriverFile.Filename)%(_SteamVRDriverFile.Extension)" />
+                                   ExcludeFromSingleFile="true" TargetPath="SteamVR\driver\fitosc\%(_SteamVRDriverFile.LibraryDir)%(_SteamVRDriverFile.RecursiveDir)%(_SteamVRDriverFile.Filename)%(_SteamVRDriverFile.Extension)" />
         </ItemGroup>
     </Target>
     <ItemGroup>
