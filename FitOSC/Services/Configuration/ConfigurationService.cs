@@ -26,6 +26,9 @@ public class ConfigurationService
         _config = LoadConfiguration();
     }
 
+    /// <summary>The settings file, in FitOSC's folder under AppData.</summary>
+    public string ConfigFilePath => _configFilePath;
+
     /// <summary>
     /// Get the current configuration
     /// </summary>

@@ -103,7 +103,7 @@ internal sealed class ESPHomeApiConnection : IAsyncDisposable
     public async Task<T> RequestAsync<T>(ApiMessageType requestType, IMessage request,
         ApiMessageType responseType, MessageParser<T> parser,
         Func<T, bool>? matches = null, Func<ESPHomePacket, Exception?>? failure = null,
-        CancellationToken cancellationToken = default, TimeSpan? timeout = null) where T : IMessage<T>
+        CancellationToken cancellationToken = default, TimeSpan? timeout = null, bool abortOnTimeout = true) where T : IMessage<T>
     {
         var completion = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
         void HandlePacket(ESPHomePacket packet)
@@ -132,7 +132,9 @@ internal sealed class ESPHomeApiConnection : IAsyncDisposable
             await SendAsync(requestType, request, cancellationToken);
             return await completion.Task.WaitAsync(wait, cancellationToken);
         }
-        catch (TimeoutException)
+        // A late reply to a request that matches it by its own handle can't be mistaken for another's, so such a
+        // request can time out without ending the session.
+        catch (TimeoutException) when (abortOnTimeout)
         {
             Abort(new IOException(string.Create(CultureInfo.InvariantCulture,
                 $"The relay did not answer {Describe(requestType)} within {wait.TotalSeconds:0} s")));

@@ -62,6 +62,11 @@ namespace FitOSC.Utilities.BLE
         // How long the current link has been usable, for diagnosing drops.
         private readonly Stopwatch _linkAge = new();
         private readonly SemaphoreSlim _connectionLock = new(1, 1);
+        private readonly BluetoothTrace _trace = new(logger);
+
+        // Devices already described this run; their services and Device Information do not change between connections.
+        private readonly ConcurrentDictionary<ulong, bool> _described = new();
+        private static readonly TimeSpan DeviceInformationReadTimeout = TimeSpan.FromSeconds(5);
         private bool _isDisconnecting;
 
         public override bool IsConnected => _device?.ConnectionStatus == BluetoothConnectionStatus.Connected;
@@ -115,14 +120,14 @@ namespace FitOSC.Utilities.BLE
                         {
                             if (discoveredDevices.TryAdd(name, args.RawSignalStrengthInDBm))
                                 logger.LogDebug("Discovered device: {Name} ({Address}, {Type}, {Rssi} dBm)", name,
-                                    args.BluetoothAddress, args.AdvertisementType, args.RawSignalStrengthInDBm);
+                                    FormatAddress(args.BluetoothAddress), args.AdvertisementType, args.RawSignalStrengthInDBm);
                             else
                                 discoveredDevices[name] = args.RawSignalStrengthInDBm;
                         }
                         else if (string.IsNullOrEmpty(name) && args.Advertisement.ServiceUuids.Count > 0)
                         {
                             unnamedDevices[args.BluetoothAddress] =
-                                $"{args.BluetoothAddress:X12} {args.AdvertisementType} [{string.Join(", ", args.Advertisement.ServiceUuids)}]";
+                                $"{FormatAddress(args.BluetoothAddress)} {args.AdvertisementType} [{string.Join(", ", args.Advertisement.ServiceUuids)}]";
                         }
                     }
                     catch (Exception ex)
@@ -176,6 +181,7 @@ namespace FitOSC.Utilities.BLE
             {
                 // Release anything left from a previous session, including one that dropped on its own.
                 await TearDownAsync();
+                _trace.Reset();
 
                 _lastServiceUuid = serviceUuid;
                 var sw = Stopwatch.StartNew();
@@ -247,7 +253,7 @@ namespace FitOSC.Utilities.BLE
             }
             catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
             {
-                logger.LogDebug(ex, "Opening known address {Addr} failed", address);
+                logger.LogDebug(ex, "Opening known address {Addr} failed", FormatAddress(address));
                 await TearDownAsync();
                 return false;
             }
@@ -271,22 +277,16 @@ namespace FitOSC.Utilities.BLE
                 return;
             }
 
-            var description = new System.Text.StringBuilder();
+            var table = new List<(Guid, IReadOnlyCollection<(Guid, uint)>?)>();
             try
             {
                 foreach (var service in services.Services)
                 {
-                    description.Append($"\n  {service.Uuid}");
                     var characteristics = await service.GetCharacteristicsAsync(BluetoothCacheMode.Uncached)
                         .AsTask(cancellationToken);
-                    if (characteristics.Status != GattCommunicationStatus.Success)
-                    {
-                        description.Append($" (characteristics unavailable: {characteristics.Status})");
-                        continue;
-                    }
-
-                    foreach (var characteristic in characteristics.Characteristics)
-                        description.Append($"\n    {characteristic.Uuid} [{characteristic.CharacteristicProperties}]");
+                    table.Add((service.Uuid, characteristics.Status != GattCommunicationStatus.Success ? null
+                        : characteristics.Characteristics
+                            .Select(characteristic => (characteristic.Uuid, (uint)characteristic.CharacteristicProperties)).ToList()));
                 }
             }
             finally
@@ -295,8 +295,91 @@ namespace FitOSC.Utilities.BLE
                     service.Dispose();
             }
 
-            logger.LogInformation("{Name} exposes {Count} services:{Services}", device.Name, services.Services.Count,
-                description.ToString());
+            _trace.Services(Describe(device), table);
+        }
+
+        /// <summary>
+        /// Logs the connected device's services and the Device Information fields it marks readable, from Windows' cache
+        /// and without holding up the connection. The session's own service object is left open.
+        /// </summary>
+        private async Task DescribeConnectedDeviceAsync(BluetoothLEDevice device, Guid sessionService)
+        {
+            var label = Describe(device);
+            GattDeviceServicesResult? services = null;
+            try
+            {
+                services = await device.GetGattServicesAsync(BluetoothCacheMode.Cached);
+                if (services.Status != GattCommunicationStatus.Success)
+                {
+                    logger.LogDebug("Could not list the services on {Name}: {Status}", label, services.Status);
+                    return;
+                }
+
+                var table = new List<(Guid, IReadOnlyCollection<(Guid, uint)>?)>();
+                var information = new List<(Guid, byte[])>();
+                foreach (var service in services.Services)
+                {
+                    var characteristics = await service.GetCharacteristicsAsync(BluetoothCacheMode.Cached);
+                    if (characteristics.Status != GattCommunicationStatus.Success)
+                    {
+                        table.Add((service.Uuid, null));
+                        continue;
+                    }
+                    table.Add((service.Uuid, characteristics.Characteristics
+                        .Select(characteristic => (characteristic.Uuid, (uint)characteristic.CharacteristicProperties)).ToList()));
+                    if (service.Uuid != BluetoothTrace.DeviceInformationService)
+                        continue;
+
+                    foreach (var (uuid, _, _) in BluetoothTrace.DeviceInformationFields)
+                    {
+                        var characteristic = characteristics.Characteristics.FirstOrDefault(candidate =>
+                            candidate.Uuid == uuid && candidate.CharacteristicProperties.HasFlag(GattCharacteristicProperties.Read));
+                        if (characteristic == null)
+                            continue;
+                        // A field that fails or doesn't answer ends the reads; what was already read is still logged.
+                        try
+                        {
+                            using var timeout = new CancellationTokenSource(DeviceInformationReadTimeout);
+                            var read = await characteristic.ReadValueAsync(BluetoothCacheMode.Uncached).AsTask(timeout.Token);
+                            if (read.Status == GattCommunicationStatus.Success)
+                                information.Add((uuid, read.Value.ToArray()));
+                        }
+                        catch (Exception ex)
+                        {
+                            logger.LogDebug(ex, "Stopped reading Device Information from {Name}", label);
+                            break;
+                        }
+                    }
+                }
+
+                _trace.Services(label, table);
+                _trace.DeviceInformation(label, information);
+            }
+            catch (Exception ex)
+            {
+                logger.LogDebug(ex, "Could not describe {Name}", label);
+            }
+            finally
+            {
+                foreach (var service in services?.Services.Where(service => service.Uuid != sessionService) ?? [])
+                    service.Dispose();
+            }
+        }
+
+        private static string Describe(BluetoothLEDevice device) => $"{device.Name} [{FormatAddress(device.BluetoothAddress)}]";
+
+        /// <summary>An advertisement's data as it went over the air: each section's length, type and bytes.</summary>
+        private static byte[] RawAdvertisement(BluetoothLEAdvertisement advertisement)
+        {
+            var raw = new List<byte>();
+            foreach (var section in advertisement.DataSections)
+            {
+                var data = section.Data.ToArray();
+                raw.Add((byte)(data.Length + 1));
+                raw.Add(section.DataType);
+                raw.AddRange(data);
+            }
+            return raw.ToArray();
         }
 
         /// <summary>
@@ -328,10 +411,11 @@ namespace FitOSC.Utilities.BLE
                         logger.LogInformation(
                             "Discovered device {Name} ({Addr}), match={MatchType}, signal {Rssi} dBm",
                             string.IsNullOrEmpty(name) ? "<no name>" : name,
-                            args.BluetoothAddress,
+                            FormatAddress(args.BluetoothAddress),
                             nameMatch ? "Name" : "Service",
                             args.RawSignalStrengthInDBm);
 
+                        _trace.Advertisement(FormatAddress(args.BluetoothAddress), RawAdvertisement(args.Advertisement));
                         tcs.TrySetResult((args.BluetoothAddress, args.RawSignalStrengthInDBm));
                         sender.Stop();
                     }
@@ -379,8 +463,8 @@ namespace FitOSC.Utilities.BLE
             _gattSession.SessionStatusChanged += GattSession_SessionStatusChanged;
             _gattSession.MaxPduSizeChanged += GattSession_MaxPduSizeChanged;
             _gattSession.MaintainConnection = true;
-            logger.LogInformation("GATT session for {Name} ({Addr:X}): status {Status}, keep-alive {Maintain}, can maintain {CanMaintain}",
-                _device.Name, address, _gattSession.SessionStatus, _gattSession.MaintainConnection, _gattSession.CanMaintainConnection);
+            logger.LogInformation("GATT session for {Name} ({Addr}): status {Status}, keep-alive {Maintain}, can maintain {CanMaintain}",
+                _device.Name, FormatAddress(address), _gattSession.SessionStatus, _gattSession.MaintainConnection, _gattSession.CanMaintainConnection);
 
             // Windows answers from its GATT cache first. That cache is empty for a device it has not discovered yet, and
             // a cached answer for one it has opens no link, so either case asks the device itself, which connects it.
@@ -413,9 +497,11 @@ namespace FitOSC.Utilities.BLE
             }
 
             _linkAge.Restart();
-            logger.LogInformation("Connected to {Name} ({Addr:X}) with service {ServiceUuid}; link status {Status}",
-                _device.Name, address, serviceUuid, _device.ConnectionStatus);
+            logger.LogInformation("Connected to {Name} ({Addr}) with service {ServiceUuid}; link status {Status}",
+                _device.Name, FormatAddress(address), serviceUuid, _device.ConnectionStatus);
             StartSignalWatcher(address);
+            if (_described.TryAdd(address, true))
+                _ = DescribeConnectedDeviceAsync(_device, _service.Uuid);
             return true;
         }
 
@@ -435,8 +521,10 @@ namespace FitOSC.Utilities.BLE
                 };
                 watcher.Received += (_, args) =>
                 {
-                    if (args.BluetoothAddress == address)
-                        ReportRssi(args.RawSignalStrengthInDBm);
+                    if (args.BluetoothAddress != address)
+                        return;
+                    ReportRssi(args.RawSignalStrengthInDBm);
+                    _trace.Advertisement(FormatAddress(address), RawAdvertisement(args.Advertisement));
                 };
                 watcher.Start();
                 _signalWatcher = watcher;
@@ -488,8 +576,8 @@ namespace FitOSC.Utilities.BLE
                 : _service == null ? "still connecting"
                 : null;
 
-            logger.LogInformation("Link status {Status} for {Name} ({Addr:X}) after {Age:F1} s{Ignored}", sender.ConnectionStatus,
-                sender.Name, sender.BluetoothAddress, _linkAge.Elapsed.TotalSeconds, ignored == null ? "" : $"; ignored ({ignored})");
+            logger.LogInformation("Link status {Status} for {Name} ({Addr}) after {Age:F1} s{Ignored}", sender.ConnectionStatus,
+                sender.Name, FormatAddress(sender.BluetoothAddress), _linkAge.Elapsed.TotalSeconds, ignored == null ? "" : $"; ignored ({ignored})");
 
             if (sender.ConnectionStatus != BluetoothConnectionStatus.Disconnected || ignored != null)
                 return;
@@ -638,6 +726,7 @@ namespace FitOSC.Utilities.BLE
                         var reader = DataReader.FromBuffer(args.CharacteristicValue);
                         var data = new byte[args.CharacteristicValue.Length];
                         reader.ReadBytes(data);
+                        _trace.Received(characteristicUuid, data);
                         try
                         {
                             callback(data);
@@ -779,7 +868,7 @@ namespace FitOSC.Utilities.BLE
             output.AppendLine($"\n🔍 Connected Device Information");
             output.AppendLine("═══════════════════════════════════════════════");
             output.AppendLine($"Device Name: {_device.Name}");
-            output.AppendLine($"Address: {_device.BluetoothAddress:X}");
+            output.AppendLine($"Address: {FormatAddress(_device.BluetoothAddress)}");
             output.AppendLine($"Connection Status: {_device.ConnectionStatus}");
             output.AppendLine();
 
@@ -855,12 +944,10 @@ namespace FitOSC.Utilities.BLE
                         var acknowledged = withResponse ||
                             !characteristic.CharacteristicProperties.HasFlag(GattCharacteristicProperties.WriteWithoutResponse);
                         var writeOption = acknowledged ? GattWriteOption.WriteWithResponse : GattWriteOption.WriteWithoutResponse;
+                        _trace.Sent(characteristicUuid, command);
                         var status = await characteristic.WriteValueAsync(command.AsBuffer(), writeOption).AsTask(cancellationToken);
                         if (status == GattCommunicationStatus.Success)
-                        {
-                            logger.LogDebug("Wrote {Command} to {Uuid}", BitConverter.ToString(command), characteristicUuid);
                             return true;
-                        }
 
                         logger.LogWarning("Failed to write to {Uuid}: {Status} (attempt {Attempt}/{Max})",
                             characteristicUuid, status, attempt, maxRetries);
@@ -895,6 +982,7 @@ namespace FitOSC.Utilities.BLE
             var reader = DataReader.FromBuffer(result.Value);
             var buffer = new byte[result.Value.Length];
             reader.ReadBytes(buffer);
+            _trace.Read(characteristicUuid, buffer);
             return buffer;
         }
 

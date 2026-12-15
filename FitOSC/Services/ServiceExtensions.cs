@@ -2,6 +2,7 @@
 using FitOSC.Services;
 using FitOSC.Services.Configuration;
 using FitOSC.Services.Debug;
+using FitOSC.Services.Diagnostics;
 using FitOSC.Services.History;
 using FitOSC.Services.Logger;
 using FitOSC.Services.OSC;
@@ -65,6 +66,9 @@ public static class ServiceExtensions
         // Checks for, downloads and installs app updates
         services.AddSingleton<UpdateService>();
         services.AddHostedService(sp => sp.GetRequiredService<UpdateService>());
+
+        // Sends a scrubbed diagnostics bundle to the developer and returns its pickup code
+        services.AddSingleton<DiagnosticsService>();
 
         return services;
     }

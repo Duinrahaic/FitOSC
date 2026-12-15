@@ -74,3 +74,18 @@ $shadow-elevation-2: 0 4px 8px rgba(0, 0, 0, 0.35);
   }
   
 }
+
+// A connection's status icon, as in the status bar: dim in its own color while off, lit with a glow when
+// connected (.active), pulsing while connecting (.scanning), red on failure (.error).
+@mixin statusIcon($color) {
+  @include iconGlow($color);
+
+  &.scanning {
+	animation: pulse 1.5s ease-in-out infinite;
+  }
+
+  &.error {
+	color: $color-error !important;
+	text-shadow: glow($color-error, 0, 4px);
+  }
+}

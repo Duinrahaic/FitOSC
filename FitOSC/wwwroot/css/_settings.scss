@@ -1,4 +1,4 @@
-// Settings window: vertical section menu, one scrolling page, Save/Cancel footer.
+// Settings window: vertical section menu, one scrolling page, and a Save/Cancel footer under the page.
 // Every rule is scoped to .settings-window so the shared modal and onboarding styles stay untouched.
 
 .settings-window {
@@ -9,6 +9,8 @@
   --settings-line: #2a2a2a;
   --settings-line-strong: #3a3a3a;
   --settings-text: #e8e8e8;
+  --settings-subhead: #cfcfcf;
+  --settings-body: #b5b5b5;
   --settings-muted: #9e9e9e;
   --settings-faint: #767676;
   --settings-accent: #{$color-accent};
@@ -23,7 +25,7 @@
   width: min(700px, calc(100vw - 16px));
   height: min(760px, calc(100vh - 16px));
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr);
   overflow: hidden;
   font: 14px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
   color: var(--settings-text);
@@ -48,11 +50,13 @@
   .settings-body {
     display: grid;
     grid-template-columns: 156px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
     min-height: 0;
   }
 
   // Vertical section menu
   .settings-menu {
+    grid-row: 1 / -1;
     display: flex;
     flex-direction: column;
     gap: 2px;
@@ -102,11 +106,13 @@
     }
   }
 
+  // As tall as the footer beside it (34px buttons, 10px padding, 1px border), so their top edges line up.
   .settings-version {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
+    min-height: 55px;
     margin: auto -8px -12px;
     padding: 12px 20px;
     border-top: 1px solid var(--settings-line);
@@ -193,7 +199,7 @@
   .w-md { width: 190px; }
 
   .field { display: grid; gap: 4px; min-width: 0; }
-  .field > label { font-size: 12.5px; color: #cfcfcf; font-weight: 500; }
+  .field > label { font-size: 12.5px; color: var(--settings-subhead); font-weight: 500; }
   .pair { display: grid; grid-template-columns: minmax(0, 1fr) 100px; gap: 12px; }
   .trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
   .actions { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -421,6 +427,124 @@
     .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   }
 
+  // Diagnostics: a card per connection, its icon lit as in the status bar, its values shown on demand
+  .diag-card { margin-top: 8px; background: var(--settings-group); border-radius: 8px; }
+  .diagnostics-head + .diag-card { margin-top: 12px; }
+  .diag-card.always-open { margin-top: 16px; }
+  .diag-card.always-open .diag-detail { padding-bottom: 14px; }
+
+  .diag-sum {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 14px;
+
+    .lab { flex: 1; min-width: 0; }
+    small { margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .device-icon { font-size: 17px; }
+  }
+
+  // The toggle's hit area covers the row; actions on the row sit above it.
+  .diag-toggle {
+    all: unset;
+    flex: none;
+    width: 12px;
+    color: var(--settings-faint);
+    font-size: 10px;
+    text-align: center;
+    cursor: pointer;
+
+    &::after { content: ""; position: absolute; inset: 0; border-radius: 8px; }
+    &:focus-visible::after { box-shadow: var(--settings-focus); }
+  }
+
+  .diag-actions { position: relative; z-index: 1; display: flex; align-items: center; gap: 8px; flex: none; }
+
+  // Send stays at the right edge; the code and its copy button appear to its left without moving it.
+  .send-slot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+  .send-btn { min-width: 100px; }
+
+  // Too narrow for the title and the code side by side: the code and Send take their own row, so neither squeezes the title.
+  @media (max-width: 680px) {
+    .diag-card.always-open .diag-sum { flex-wrap: wrap; row-gap: 10px; }
+    .diag-card.always-open .diag-actions { flex-basis: 100%; justify-content: flex-end; }
+  }
+
+  .diag-icon {
+    &.bt { @include statusIcon($bluetooth-color); }
+    &.osc { @include statusIcon($wifi-color); }
+    &.vr { @include statusIcon($vr-color); }
+    &.send { @include statusIcon($color-accent); }
+
+    &.walk {
+      @include iconGlow($color-success);
+      &.disabled-mode { color: $color-error; text-shadow: glow($color-error, 0, 4px); }
+    }
+  }
+
+  .diag-detail {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    column-gap: 24px;
+    padding: 4px 14px 12px 62px;
+    border-top: 1px solid var(--settings-line);
+  }
+
+  .diag-list-title { margin: 12px 0 6px; color: var(--settings-subhead); font-size: 13px; font-weight: 600; }
+
+  .diag-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+    // Icons sit on the first line of an item that wraps.
+    li { display: flex; align-items: flex-start; gap: 8px; padding: 2px 0; color: var(--settings-muted); font-size: 13px; line-height: 1.35; }
+    i { flex: none; width: 16px; color: var(--settings-faint); font-size: 12px; line-height: 17.5px; text-align: center; }
+  }
+
+  .diag-note { grid-column: 1 / -1; margin: 12px 0 4px; color: var(--settings-body); font-size: 13px; line-height: 1.45; }
+  // The code is its own copy button: a field-like box with the copy icon inside. Copying pops a check and flashes the border.
+  .diagnostics-code {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    min-width: 100px;
+    height: 34px;
+    padding: 0 12px;
+    color: #fff;
+    font: 600 16px ui-monospace, Consolas, monospace;
+    background: var(--settings-bg);
+    border: 1px solid var(--settings-line-strong);
+    border-radius: 6px;
+    box-sizing: border-box;
+    cursor: pointer;
+    transition: border-color 0.25s, background-color 0.25s;
+
+    span { letter-spacing: 1.5px; margin-right: -1.5px; }
+    i { width: 14px; color: var(--settings-muted); font-size: 13px; text-align: center; transition: color 0.15s; }
+
+    &:hover { border-color: var(--settings-faint); i { color: var(--settings-subhead); } }
+    &:focus-visible { outline: none; box-shadow: var(--settings-focus); }
+
+    &.copied {
+      border-color: var(--settings-ok);
+      background: color-mix(in srgb, var(--settings-ok) 16%, var(--settings-bg));
+      i { color: var(--settings-ok); animation: copyPop 0.35s cubic-bezier(0.3, 1.6, 0.5, 1); }
+    }
+  }
+
+  @keyframes copyPop {
+    from { opacity: 0; transform: scale(0.4); }
+    to { opacity: 1; transform: scale(1); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .diagnostics-code.copied i { animation: none; }
+  }
+
   // Diagnostics values
   dl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto); column-gap: 12px; margin: 0; }
   dt, dd { margin: 0; padding: 7px 0; font-size: 13px; }
@@ -516,6 +640,7 @@
 
   // Footer
   .settings-foot {
+    grid-column: 2;
     display: flex;
     align-items: center;
     gap: 8px;
@@ -539,6 +664,8 @@
     .pair, .bt-connection-pair, .about-links { grid-template-columns: minmax(0, 1fr); }
     .about-id { grid-template-columns: auto minmax(0, 1fr); }
     .about-id .settings-btn { grid-column: 1 / -1; }
+    .diag-detail { grid-template-columns: minmax(0, 1fr); padding-left: 14px; }
+    .diag-card.always-open .diag-detail { padding-left: 62px; }
   }
 
   @media (max-width: 400px) {

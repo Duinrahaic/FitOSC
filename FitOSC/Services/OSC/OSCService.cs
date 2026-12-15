@@ -24,6 +24,7 @@ public class OscService : IDisposable, IOscService
     private bool _isReconnecting = false;
     private bool _processExitSubscribed = false;
     public int? ListeningPort { get; private set; } = null;
+    public IPEndPoint? Target { get; private set; }
     public bool IsConnected
     {
         get => _isConnected;
@@ -118,6 +119,7 @@ public class OscService : IDisposable, IOscService
         _connection = new OscDuplex(new IPEndPoint(ipEndPoint.Address, oscQueryServer.OscReceivePort), ipEndPoint);
 
         _currentOscQueryServer = oscQueryServer;
+        Target = ipEndPoint;
         ListeningPort = oscQueryServer.OscReceivePort;
         IsConnected = true; // Set connected state
         _isReconnecting = false; // Stop reconnect attempts
