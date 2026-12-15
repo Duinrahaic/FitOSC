@@ -26,7 +26,8 @@ public sealed class SteamVRDriverRegistration(ILogger logger)
     // SteamVR keeps a loaded driver's library open, so it runs from a copy outside the app folder that updates replace.
     private static readonly string BundledDriverPath = Path.Combine(AppContext.BaseDirectory, "SteamVR", "driver", "fitosc");
     private static readonly string InstalledDriverPath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FitOSC", "SteamVRDriver", "fitosc");
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.Create),
+        "FitOSC", "SteamVRDriver", "fitosc");
 
     // A build can leave the driver folder behind without the library, so the library is what marks the driver as bundled.
     public static bool IsBundled => File.Exists(Path.Combine(BundledDriverPath, "bin", Platform, DriverLibrary));
