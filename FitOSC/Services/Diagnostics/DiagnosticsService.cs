@@ -70,7 +70,7 @@ public sealed class DiagnosticsService(ILogger<DiagnosticsService> logger, Confi
     /// </summary>
     public DiagnosticsReceipt? Receipt => _receipt is { } receipt && receipt.ExpiresAt > DateTimeOffset.Now ? receipt : null;
 
-    private static string DataFolder => Path.GetDirectoryName(ConfigurationService.ConfigFilePath)!;
+    private string DataFolder => Path.GetDirectoryName(configService.ConfigFilePath)!;
 
     /// <summary>Sends a bundle, unless one is already being sent. The outcome is in <see cref="Receipt"/> and <see cref="LastFailure"/>.</summary>
     public async Task SendAsync()
@@ -156,7 +156,7 @@ public sealed class DiagnosticsService(ILogger<DiagnosticsService> logger, Confi
 
         var files = new List<(string Name, string Text)> { ("system.txt", SystemReport()) };
 
-        var configPath = ConfigurationService.ConfigFilePath;
+        var configPath = configService.ConfigFilePath;
         if (File.Exists(configPath))
             files.Add(("config.json", scrubber.ScrubSettings(ReadShared(configPath))));
 

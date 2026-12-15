@@ -1,4 +1,3 @@
-@using Avalonia.Controls.ApplicationLifetimes
 @using FitOSC.Models
 @using FitOSC.Services
 @using FitOSC.Services.Diagnostics
@@ -16,6 +15,7 @@
 @inject IOscService OscService
 @inject DiagnosticsService DiagnosticsService
 @inject DateTimeFormatService DateTimeFormat
+@inject IJSRuntime JS
 @implements IDisposable
 
 <section class="page" aria-labelledby="settings-diagnostics-heading">
@@ -199,16 +199,10 @@
         return DiagnosticsService.SendAsync();
     }
 
-    // The app window's clipboard, not the web page's: it needs no page focus or browser permission.
     private async Task CopyCode()
     {
-        if (DiagnosticsService.Receipt is not { } receipt)
+        if (DiagnosticsService.Receipt is not { } receipt || !await JS.InvokeAsync<bool>("copyText", receipt.Code))
             return;
-        await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
-        {
-            var window = ((IClassicDesktopStyleApplicationLifetime)Avalonia.Application.Current!.ApplicationLifetime!).MainWindow!;
-            return window.Clipboard!.SetTextAsync(receipt.Code);
-        });
         // The check shows briefly, then the copy icon returns so the code can be copied again.
         var copy = ++_copies;
         _copied = true;

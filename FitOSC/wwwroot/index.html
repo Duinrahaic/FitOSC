@@ -18,9 +18,9 @@
 
 <script>
     // Local WebView schemes do not always expose navigator.clipboard.
-    window.copyGroupCode = function (code) {
+    window.copyText = function (text) {
         const input = document.createElement('textarea');
-        input.value = code;
+        input.value = text;
         input.style.position = 'fixed';
         input.style.opacity = '0';
         const focus = document.activeElement;
