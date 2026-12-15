@@ -12,12 +12,10 @@
 // Nothing calls back into SteamVR while holding g_mutex: SteamVR calls the hooks from threads that
 // hold its own locks, so doing so can deadlock vrserver and stall every app waiting on it.
 
-#define WIN32_LEAN_AND_MEAN
-#include <winsock2.h>
-#include <ws2tcpip.h>
-#include <windows.h>
+#include "platform.h"
 
-#include <MinHook.h>
+#include "input_hooks.h"
+
 #include <openvr_driver.h>
 
 #include <algorithm>
@@ -25,7 +23,9 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <cstdint>
 #include <cstring>
+#include <iterator>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -45,30 +45,10 @@ namespace
     constexpr float kUserDeadzone = 0.2f;
 
     // Controller drivers get whichever IVRDriverInput version their SDK asks for, and vrserver backs each version
-    // with its own functions, so each is hooked. Valve's drivers (lighthouse, oculus, vrlink) use _005, which is not
-    // in the public SDK; vrserver 2.19's _005 takes CreateScalar/UpdateScalar arguments at the same slots as _003/_004.
+    // with its own functions, so each is hooked. Valve's drivers (lighthouse, oculus, vrlink) use _005. All three
+    // take the same CreateScalar/UpdateScalar arguments at the same slots.
     constexpr const char *kInputVersions[] = {"IVRDriverInput_005", "IVRDriverInput_004", "IVRDriverInput_003"};
     constexpr size_t kInputVersionCount = std::size(kInputVersions);
-    constexpr const char *kUndocumentedInputVersion = "IVRDriverInput_005";
-    constexpr int kCreateScalarSlot = 2;
-    constexpr int kUpdateScalarSlot = 3;
-
-    // _005 is only hooked when its slots start like a vrserver build whose layout was checked by disassembly, so a
-    // SteamVR update that moves them can't make the hooks read the wrong arguments. These prologues forward the
-    // CreateScalar arguments (type and units on the stack) and the UpdateScalar value and time offset. To support a
-    // new vrserver, confirm the slots still take those arguments and add its prologues here.
-    struct KnownPrologues
-    {
-        std::vector<uint8_t> create;
-        std::vector<uint8_t> update;
-    };
-
-    const KnownPrologues kKnownInput005[] = {
-        // vrserver 2.19.1
-        {{0x48, 0x83, 0xEC, 0x48, 0x8B, 0x44, 0x24, 0x78, 0x89, 0x44, 0x24, 0x30, 0x8B, 0x44, 0x24, 0x70, 0x89, 0x44,
-          0x24, 0x28, 0x4C, 0x89, 0x4C, 0x24, 0x20},
-         {0x48, 0x83, 0xEC, 0x38, 0x4C, 0x8B, 0xC2, 0xF2, 0x0F, 0x11, 0x5C, 0x24, 0x20}},
-    };
 
 #pragma pack(push, 1)
     struct MovePacket
@@ -142,7 +122,7 @@ namespace
     Injection g_injection;
 
     std::atomic<bool> g_running{false};
-    // Set when this vrserver's _005 layout isn't recognized, so Valve's controllers can't be tracked.
+    // Set when this vrserver has an input version the hooks don't cover, so Valve's controllers may not be tracked.
     std::atomic<bool> g_unknownInputLayout{false};
     std::thread g_networkThread;
     SOCKET g_socket = INVALID_SOCKET;
@@ -345,9 +325,9 @@ namespace
 
             MovePacket packet{};
             sockaddr_in from{};
-            int fromLength = sizeof(from);
-            int received = recvfrom(g_socket, reinterpret_cast<char *>(&packet), sizeof(packet), 0,
-                                    reinterpret_cast<sockaddr *>(&from), &fromLength);
+            socklen_t fromLength = sizeof(from);
+            auto received = recvfrom(g_socket, reinterpret_cast<char *>(&packet), sizeof(packet), 0,
+                                     reinterpret_cast<sockaddr *>(&from), &fromLength);
 
             if (received == sizeof(packet) && packet.magic == kMagic && packet.version == kProtocolVersion)
             {
@@ -384,8 +364,7 @@ namespace
 
     bool StartNetwork()
     {
-        WSADATA wsaData;
-        if (WSAStartup(MAKEWORD(2, 2), &wsaData) != 0)
+        if (!StartSockets())
         {
             Log("WSAStartup failed");
             return false;
@@ -395,12 +374,11 @@ namespace
         if (g_socket == INVALID_SOCKET)
         {
             Log("Could not create the UDP socket");
-            WSACleanup();
+            StopSockets();
             return false;
         }
 
-        DWORD timeoutMs = 50;
-        setsockopt(g_socket, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char *>(&timeoutMs), sizeof(timeoutMs));
+        SetReceiveTimeout(g_socket, 50);
 
         sockaddr_in address{};
         address.sin_family = AF_INET;
@@ -408,10 +386,10 @@ namespace
         inet_pton(AF_INET, "127.0.0.1", &address.sin_addr);
         if (bind(g_socket, reinterpret_cast<const sockaddr *>(&address), sizeof(address)) == SOCKET_ERROR)
         {
-            Log("Could not listen on 127.0.0.1:" + std::to_string(kPort) + " (error " + std::to_string(WSAGetLastError()) + ")");
+            Log("Could not listen on 127.0.0.1:" + std::to_string(kPort) + " (error " + std::to_string(LastSocketError()) + ")");
             closesocket(g_socket);
             g_socket = INVALID_SOCKET;
-            WSACleanup();
+            StopSockets();
             return false;
         }
 
@@ -429,43 +407,31 @@ namespace
             g_networkThread.join();
         closesocket(g_socket);
         g_socket = INVALID_SOCKET;
-        WSACleanup();
+        StopSockets();
     }
 
-    struct HookPair
+    template <size_t... V> std::array<InputHook, sizeof...(V)> MakeInputHooks(std::index_sequence<V...>)
     {
-        void *create;
-        void *update;
-    };
-
-    template <size_t... V> std::array<HookPair, sizeof...(V)> MakeHookPairs(std::index_sequence<V...>)
-    {
-        return {HookPair{reinterpret_cast<void *>(&HookCreateScalar<V>), reinterpret_cast<void *>(&HookUpdateScalar<V>)}...};
-    }
-
-    bool StartsWith(const void *code, const std::vector<uint8_t> &prologue)
-    {
-        return std::memcmp(code, prologue.data(), prologue.size()) == 0;
-    }
-
-    bool IsKnownInput005(const void *create, const void *update)
-    {
-        return std::any_of(std::begin(kKnownInput005), std::end(kKnownInput005), [&](const KnownPrologues &known) {
-            return StartsWith(create, known.create) && StartsWith(update, known.update);
-        });
+        return {InputHook{reinterpret_cast<void *>(&HookCreateScalar<V>), reinterpret_cast<void *>(&HookUpdateScalar<V>),
+                          reinterpret_cast<void **>(&g_originals[V].create),
+                          reinterpret_cast<void **>(&g_originals[V].update)}...};
     }
 
     bool InstallHooks(vr::IVRDriverContext *context)
     {
-        if (MH_Initialize() != MH_OK)
+        if (!InitializeInputHooks())
         {
-            Log("MinHook failed to initialize");
+            Log("The input hooks failed to initialize");
             return false;
         }
 
-        const auto hooks = MakeHookPairs(std::make_index_sequence<kInputVersionCount>{});
-        std::vector<void *> hookedTargets;
+        const auto hooks = MakeInputHooks(std::make_index_sequence<kInputVersionCount>{});
         std::string summary;
+        if (HasNewerInputVersion(context))
+        {
+            g_unknownInputLayout = true;
+            summary += " newer version present, not hooked;";
+        }
         for (size_t v = 0; v < kInputVersionCount; ++v)
         {
             summary += std::string(" ") + kInputVersions[v];
@@ -477,49 +443,45 @@ namespace
                 continue;
             }
 
-            void **vtable = *reinterpret_cast<void ***>(input);
-            void *create = vtable[kCreateScalarSlot];
-            void *update = vtable[kUpdateScalarSlot];
-            if (std::strcmp(kInputVersions[v], kUndocumentedInputVersion) == 0 && !IsKnownInput005(create, update))
+            switch (AddInputHook(kInputVersions[v], *reinterpret_cast<void ***>(input), hooks[v]))
             {
+            case InputHookResult::Hooked:
+                summary += " hooked;";
+                break;
+            case InputHookResult::Shared:
+                summary += " shared;";
+                break;
+            case InputHookResult::PartlyShared:
+                summary += " partly shared, skipped;";
+                break;
+            case InputHookResult::UnknownLayout:
                 g_unknownInputLayout = true;
                 summary += " unknown layout, skipped;";
-                continue;
-            }
-            bool createHooked = std::find(hookedTargets.begin(), hookedTargets.end(), create) != hookedTargets.end();
-            bool updateHooked = std::find(hookedTargets.begin(), hookedTargets.end(), update) != hookedTargets.end();
-            if (createHooked || updateHooked)
-            {
-                summary += createHooked && updateHooked ? " shared;" : " partly shared, skipped;";
-                continue;
-            }
-
-            if (MH_CreateHook(create, hooks[v].create, reinterpret_cast<void **>(&g_originals[v].create)) != MH_OK ||
-                MH_CreateHook(update, hooks[v].update, reinterpret_cast<void **>(&g_originals[v].update)) != MH_OK)
-            {
+                break;
+            case InputHookResult::Failed:
                 Log(std::string("Could not hook ") + kInputVersions[v]);
-                MH_Uninitialize();
+                RemoveInputHooks();
                 return false;
             }
-            hookedTargets.push_back(create);
-            hookedTargets.push_back(update);
-            summary += " hooked;";
         }
 
-        if (hookedTargets.empty() || MH_EnableHook(MH_ALL_HOOKS) != MH_OK)
+        if (!EnableInputHooks())
         {
             Log("Could not hook IVRDriverInput:" + summary);
-            MH_Uninitialize();
+            RemoveInputHooks();
             return false;
         }
         Log("Input hooks:" + summary);
         return true;
     }
 
-    void RemoveHooks()
+    void ForgetSticks()
     {
-        MH_DisableHook(MH_ALL_HOOKS);
-        MH_Uninitialize();
+        std::lock_guard lock(g_mutex);
+        g_sticks.clear();
+        g_axes.clear();
+        g_injection = {};
+        g_unknownInputLayout = false;
     }
 
     class Provider final : public vr::IServerTrackedDeviceProvider
@@ -540,8 +502,10 @@ namespace
         {
             StopNetwork();
             if (m_hooked)
-                RemoveHooks();
+                RemoveInputHooks();
             m_hooked = false;
+            // The Linux library stays loaded after this, so a later Init must not find this run's sticks.
+            ForgetSticks();
             VR_CLEANUP_SERVER_DRIVER_CONTEXT();
         }
 
@@ -558,7 +522,7 @@ namespace
     Provider g_provider;
 }
 
-extern "C" __declspec(dllexport) void *HmdDriverFactory(const char *interfaceName, int *returnCode)
+DRIVER_EXPORT void *HmdDriverFactory(const char *interfaceName, int *returnCode)
 {
     if (std::strcmp(interfaceName, vr::IServerTrackedDeviceProvider_Version) == 0)
         return &g_provider;
