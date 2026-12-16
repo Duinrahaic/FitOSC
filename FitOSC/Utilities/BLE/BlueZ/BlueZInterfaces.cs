@@ -23,6 +23,9 @@ internal interface IAdapter : IDBusObject
     Task SetDiscoveryFilterAsync(IDictionary<string, object> filter);
     Task StartDiscoveryAsync();
     Task StopDiscoveryAsync();
+
+    /// <summary>Forgets a device and its pairing, disconnecting it first. Discovery finds it again as a new one.</summary>
+    Task RemoveDeviceAsync(ObjectPath device);
 }
 
 [DBusInterface("org.bluez.Device1")]

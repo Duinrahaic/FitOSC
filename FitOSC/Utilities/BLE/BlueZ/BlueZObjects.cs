@@ -4,7 +4,7 @@ using Tmds.DBus;
 namespace FitOSC.Utilities.BLE.BlueZ;
 
 /// <summary>A device BlueZ knows. <paramref name="Rssi"/> is null unless a running discovery is hearing it.</summary>
-internal sealed record BlueZDevice(ObjectPath Path, ulong Address, string? Name, int? Rssi, bool Connected,
+internal sealed record BlueZDevice(ObjectPath Path, ulong Address, string? Name, int? Rssi, bool Paired, bool Connected,
     bool ServicesResolved, IReadOnlyList<Guid> Services, string Advertisement);
 
 internal sealed record BlueZService(Guid Uuid, IReadOnlyList<BlueZCharacteristic> Characteristics);
@@ -79,7 +79,7 @@ internal sealed class BlueZObjects(IDictionary<ObjectPath, IDictionary<string, I
             .Select(text => Guid.TryParse(text, out var uuid) ? uuid : Guid.Empty).Where(uuid => uuid != Guid.Empty).ToList();
         var rssi = Get<short>(properties, "RSSI");
         return new BlueZDevice(path, address, Get<string>(properties, "Name"), rssi == 0 ? null : rssi,
-            Get<bool>(properties, "Connected"), Get<bool>(properties, "ServicesResolved"), services,
+            Get<bool>(properties, "Paired"), Get<bool>(properties, "Connected"), Get<bool>(properties, "ServicesResolved"), services,
             DescribeAdvertisement(properties, services));
     }
 

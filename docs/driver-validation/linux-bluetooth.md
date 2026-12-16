@@ -39,6 +39,8 @@ Keep the belt stopped except in line 5, and stand beside it for line 5.
    finds it too, and keeps listing it while its scan repeats. Restore `config.json`.
 4. **Connect.** Connected within 30 s without pairing. Save, close FitOSC, open it again and connect: the treadmill is
    found, which shows closing FitOSC released it.
+   If the PC holds a pairing the treadmill no longer accepts, the first attempt fails with
+   `… rejected its saved pairing` in the log and the next one connects. BlueZ reports this from 5.83.
 5. **Control.** Start, set 3.0 km/h, stop. Each command takes effect once, and speed follows the console for 60 s
    without a gap.
 6. **Signal.** Disconnect, scan next to the treadmill, then move the PC further away and scan again: the bars drop.
