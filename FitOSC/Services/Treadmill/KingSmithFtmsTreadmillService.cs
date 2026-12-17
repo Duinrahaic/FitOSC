@@ -58,7 +58,8 @@ public class KingSmithFtmsTreadmillService(ILogger<KingSmithFtmsTreadmillService
 
     private async Task UnlockAsync()
     {
-        var name = Client.DeviceName;
+        // On Linux and through a relay the name carries the address, which is not part of the code.
+        var name = Client.DeviceName is { } deviceName ? BaseBluetoothClient.Label(deviceName) : null;
         if (name == null || name.Length < UnlockCodeLength)
         {
             _logger.LogError("Cannot unlock KingSmith treadmill: device name {Name} is too short", name);
