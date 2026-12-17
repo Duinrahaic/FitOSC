@@ -15,6 +15,7 @@
 [About Me](#about-me) •
 [Other Projects](#other-projects) •
 [Mentions](#mentions) •
+[AI Disclosure](#ai-disclosure) •
 [License](#license)
 
 </div>
@@ -86,6 +87,10 @@ FitOSC is built on the shoulders of these open-source libraries:
 - [Font Awesome](https://github.com/FortAwesome/Font-Awesome) - Icon toolkit.
 - [Serilog](https://github.com/serilog/serilog) - Structured logging for .NET.
 - [OpenVR SDK](https://github.com/ValveSoftware/openvr) - Valve's VR hardware access SDK.
+
+## AI Disclosure
+
+I created and maintained FitOSC before using AI tools. I now use them to help with code, documentation, and treadmill compatibility research. The project's direction, code style, and quality standards are still my own.
 
 ## License
 
