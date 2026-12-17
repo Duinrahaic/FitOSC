@@ -2,6 +2,7 @@
 using FitOSC.Services;
 using FitOSC.Services.Configuration;
 using FitOSC.Services.Debug;
+using FitOSC.Services.Diagnostics;
 using FitOSC.Services.History;
 using FitOSC.Services.Logger;
 using FitOSC.Services.OSC;
@@ -13,7 +14,6 @@ using FitOSC.Services.Pulsoid;
 using FitOSC.Services.VRChat;
 using FitOSC.Services.WebSocket;
 using FitOSC.Utilities.BLE;
-using Microsoft.Web.WebView2.Core;
 using Serilog;
 using Valve.VR;
 
@@ -21,8 +21,6 @@ namespace FitOSC.Services;
 
 public static class ServiceExtensions
 {
-    private static readonly WebViewSink SinkInstance = new WebViewSink();
-    private static int _sinkAttached = 0; // 0 = false, 1 = true (for Interlocked operations)
     public static IServiceCollection RegisterServices(this IServiceCollection services)
     {
         services.AddSingleton<ConfigurationService>();
@@ -61,7 +59,7 @@ public static class ServiceExtensions
         services.AddSingleton<PulsoidService>();
         services.AddHostedService(sp => sp.GetRequiredService<PulsoidService>());
 
-        // Register MidiService for MIDI input/output
+        // Register MidiService for telemetry output
         services.AddSingleton<MidiService>();
         services.AddHostedService(sp => sp.GetRequiredService<MidiService>());
 
@@ -69,11 +67,16 @@ public static class ServiceExtensions
         services.AddSingleton<UpdateService>();
         services.AddHostedService(sp => sp.GetRequiredService<UpdateService>());
 
+        // Sends a scrubbed diagnostics bundle to the developer and returns its pickup code
+        services.AddSingleton<DiagnosticsService>();
+
         return services;
     }
 
     public static ILoggingBuilder RegisterLogger(this ILoggingBuilder builder)
     {
+        var console = new WebViewSink();
+        builder.Services.AddSingleton(console);
         var logConfig = new LoggerConfiguration()
             .MinimumLevel.Debug()
             .MinimumLevel.Override("Microsoft", Serilog.Events.LogEventLevel.Information)
@@ -81,7 +84,7 @@ public static class ServiceExtensions
 #if DEBUG
             .WriteTo.Console()
 #endif
-            .WriteTo.Sink(SinkInstance)
+            .WriteTo.Sink(console)
             // A daily file a user can send when reporting a problem; the last week is kept.
             .WriteTo.Async(a => a.File(
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "FitOSC", "logs", "fitosc-.log"),
@@ -96,12 +99,4 @@ public static class ServiceExtensions
         return builder;
     }
 
-    public static void AttachWebViewConsole(this CoreWebView2 core)
-    {
-        // Thread-safe check-then-act using Interlocked
-        if (Interlocked.CompareExchange(ref _sinkAttached, 1, 0) == 0)
-        {
-            SinkInstance.AttachWebView(core);
-        }
-    }
 }

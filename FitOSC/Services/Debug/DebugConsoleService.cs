@@ -25,6 +25,7 @@ public class DebugConsoleService(
         logger.LogInformation("Debug: Scanning for treadmills for {Duration} seconds", durationSeconds);
 
         var scanDuration = TimeSpan.FromSeconds(durationSeconds);
+#if WINDOWS
         var deviceInfo = new System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<string>>();
 
         // Use Windows BLE API directly to capture service UUIDs
@@ -90,6 +91,21 @@ public class DebugConsoleService(
         }
 
         var result = output.ToString();
+#else
+        string result;
+        try
+        {
+            var devices = await treadmill.ScanAsync(scanDuration);
+            result = devices.Count == 0
+                ? "No treadmills found."
+                : string.Join(Environment.NewLine, devices.Select(device => $"{device.Name} ({device.Rssi} dBm)"));
+        }
+        catch (RelayInUseException ex)
+        {
+            logger.LogWarning("Scan skipped: {Reason}", ex.Message);
+            return ex.Message;
+        }
+#endif
         logger.LogInformation("Scan complete: {Result}", result);
         return result;
     }

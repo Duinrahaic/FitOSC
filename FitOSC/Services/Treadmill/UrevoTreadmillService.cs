@@ -34,7 +34,10 @@ public class UrevoTreadmillService(ILogger<UrevoTreadmillService> logger, AppSta
     private const decimal DefaultMinSpeed = 1.0m;
     private const decimal DefaultMaxSpeed = 6.0m;
     private const decimal SpeedIncrement = 0.1m;
-    private const decimal InclineIncrement = 0.1m;
+
+    // Used when the treadmill reports no step. Incline is sent in tenths, but the URTM036 and URTM051 decks drop any
+    // fraction of a percent: told 0.9 %, they go to 0 %.
+    private const decimal DefaultInclineIncrement = 1m;
 
     // Range queries are repeated every few polls until the treadmill answers.
     private const int RangeQueryEveryTicks = 4;
@@ -56,6 +59,7 @@ public class UrevoTreadmillService(ILogger<UrevoTreadmillService> logger, AppSta
     private decimal _minIncline;
     private decimal _maxIncline;
     private decimal _metresPerDistanceUnit = 10m;
+    private decimal _inclineIncrement = DefaultInclineIncrement;
 
     protected override IReadOnlyList<SerialChannel> Channels { get; } =
     [
@@ -69,14 +73,28 @@ public class UrevoTreadmillService(ILogger<UrevoTreadmillService> logger, AppSta
     public override Task<bool> ConnectAsync(string deviceName, CancellationToken cancellationToken)
     {
         // The app selects this model by exact equality.
-        _metresPerDistanceUnit = string.Equals(deviceName, MetreDistanceModel, StringComparison.Ordinal) ? 1m : 10m;
+        _metresPerDistanceUnit = BaseBluetoothClient.Label(deviceName) == MetreDistanceModel ? 1m : 10m;
         return base.ConnectAsync(deviceName, cancellationToken);
     }
 
     protected override async Task OnConnectedAsync()
     {
+        _inclineIncrement = await ReadInclineIncrementAsync();
         PublishConfiguration();
         await QueryRangesAsync();
+    }
+
+    private async Task<decimal> ReadInclineIncrementAsync()
+    {
+        var range = await FtmsInclineRange.ReadAsync(Client, SessionToken);
+        if (range is not { Step: > 0 })
+        {
+            Logger.LogInformation("UREVO reported no incline step; using {Step:F1}%", DefaultInclineIncrement);
+            return DefaultInclineIncrement;
+        }
+
+        Logger.LogInformation("UREVO reported incline step {Step:F1}%", range.Step);
+        return range.Step;
     }
 
     protected override void OnDisconnected()
@@ -134,7 +152,8 @@ public class UrevoTreadmillService(ILogger<UrevoTreadmillService> logger, AppSta
             return Task.CompletedTask;
         }
 
-        _inclineRaw.Command(ToTenths(Math.Clamp(incline, _minIncline, _maxIncline)));
+        var target = Math.Clamp(incline, _minIncline, _maxIncline);
+        _inclineRaw.Command(ToTenths(Math.Round(target / _inclineIncrement, MidpointRounding.AwayFromZero) * _inclineIncrement));
         return WriteAsync(Frame(ControlCommand, SetSpeedAndInclineControl, (byte)_speedRaw.Value, (byte)_inclineRaw.Value));
     }
 
@@ -152,7 +171,7 @@ public class UrevoTreadmillService(ILogger<UrevoTreadmillService> logger, AppSta
             SpeedIncrement = SpeedIncrement,
             MinIncline = _minIncline,
             MaxIncline = _maxIncline,
-            InclineIncrement = _maxIncline > _minIncline ? InclineIncrement : 0,
+            InclineIncrement = _maxIncline > _minIncline ? _inclineIncrement : 0,
             Commands = TreadmillCommands.All
         });
 

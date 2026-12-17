@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=FitOSC
+Icon=FitOSC
+Exec=FitOSC
+StartupWMClass=FitOSC
+Categories=Utility;

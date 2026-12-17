@@ -1,11 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
     <PropertyGroup>
-        <TargetFramework>net8.0-windows10.0.19041</TargetFramework>
-        <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+        <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' and $([MSBuild]::IsOSPlatform('Linux'))">linux-x64</RuntimeIdentifier>
+        <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>
+        <TargetFramework>net8.0</TargetFramework>
+        <TargetFramework Condition="'$(RuntimeIdentifier)' == 'win-x64'">net8.0-windows10.0.19041</TargetFramework>
         <OutputType>WinExe</OutputType>
         <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
-        <ApplicationManifest>app.manifest</ApplicationManifest>
-        <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+        <ApplicationManifest Condition="'$(RuntimeIdentifier)' == 'win-x64'">app.manifest</ApplicationManifest>
         <PackageIcon>icon.ico</PackageIcon>
         <EnableWindowsTargeting>true</EnableWindowsTargeting>
         <Nullable>enable</Nullable>
@@ -30,22 +31,12 @@
         <EmbeddedResource Remove="GPUCache\**"/>
         <None Remove="DawnCache\**"/>
         <None Remove="GPUCache\**"/>
-        <Compile Update="App.axaml.cs">
-            <DependentUpon>App.axaml</DependentUpon>
-            <SubType>Code</SubType>
-        </Compile>
-        <Compile Update="Client\Views\ClientWindow.axaml.cs">
-            <DependentUpon>ClientWindow.axaml</DependentUpon>
-            <SubType>Code</SubType>
-        </Compile>
         <Compile Remove="Devices\FTMSDevice.cs"/>
-        <Compile Remove="MainWindow.axaml.cs"/>
-        <Content Update="wwwroot\js\three.min.js">
-          <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-        </Content>
-        <Content Update="wwwroot\js\treadmillDisplay.js">
-          <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-        </Content>
+        <Compile Remove="Utilities\BLE\WindowsBluetoothClient.cs" Condition="'$(RuntimeIdentifier)' != 'win-x64'" />
+        <Compile Remove="Utilities\BLE\LinuxBluetoothClient.cs;Utilities\BLE\BlueZ\**" Condition="'$(RuntimeIdentifier)' == 'win-x64'" />
+        <Content Update="wwwroot\**\*" CopyToOutputDirectory="PreserveNewest" />
+        <None Update="Assets\icon.ico" Condition="'$(RuntimeIdentifier)' == 'win-x64'" CopyToOutputDirectory="PreserveNewest" />
+        <None Update="Assets\icon.png" Condition="'$(RuntimeIdentifier)' != 'win-x64'" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
     <ItemGroup>
         <PackageReference Include="Google.Protobuf" Version="3.36.2" />
@@ -53,13 +44,9 @@
         <PackageReference Include="Noise.NET" Version="1.0.0" />
         <PackageReference Include="libsodium" Version="1.0.22" />
         <PackageReference Include="LucHeart.CoreOSC" Version="1.4.0" />
-        <PackageReference Include="Microsoft.AspNetCore.Components.WebView.WindowsForms" Version="8.0.91"/>
+        <PackageReference Include="PhotinoX.Blazor" Version="[5.6.0]" />
 
-        <PackageReference Include="Avalonia" Version="11.1.4"/>
-        <PackageReference Include="Avalonia.Desktop" Version="11.1.4"/>
-        <PackageReference Include="Avalonia.ReactiveUI" Version="11.1.4"/>
-        <PackageReference Include="Avalonia.Themes.Fluent" Version="11.1.4"/>
-        <PackageReference Include="NAudio.Midi" Version="2.2.1" />
+        <PackageReference Include="RtMidi.Net" Version="2.0.0" GeneratePathProperty="true" />
         <PackageReference Include="OscQueryLibrary" Version="1.1.1" />
         <PackageReference Include="Serilog" Version="4.3.0" />
         <PackageReference Include="Serilog.Extensions.Logging" Version="9.0.2" />
@@ -67,19 +54,35 @@
         <PackageReference Condition="'$(Configuration)' == 'Debug'" Include="Serilog.Sinks.Console" Version="6.0.0" />
         <PackageReference Include="Serilog.Sinks.File" Version="6.0.0"/>
         <PackageReference Include="Velopack" Version="1.2.161"/>
-        <TrimmableAssembly Include="Avalonia.Themes.Fluent"/>
-        <TrimmableAssembly Include="Avalonia.Themes.Default"/>
-        <!--Condition below is needed to remove Avalonia.Diagnostics package from build output in Release configuration.-->
-        <PackageReference Condition="'$(Configuration)' == 'Debug'" Include="Avalonia.Diagnostics" Version="11.1.4"/>
+    </ItemGroup>
+    <ItemGroup Condition="'$(RuntimeIdentifier)' != 'win-x64'">
+        <PackageReference Include="Tmds.DBus" Version="0.95.2" />
+    </ItemGroup>
+    <ItemGroup Condition="'$(RuntimeIdentifier)' == 'win-x64'">
+        <!-- The Windows adapter enables WebView2's low-memory target. See PhotinoX/README.md. -->
+        <PackageReference Include="PhotinoX.Native" Version="[5.6.0]" ExcludeAssets="native" GeneratePathProperty="true" />
+        <None Update="PhotinoX\PhotinoX.Native.dll" TargetPath="PhotinoX.Native.dll" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+        <None Include="$(PkgPhotinoX_Native)\runtimes\win-x64\native\WebView2Loader.dll" Link="WebView2Loader.dll"
+              CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     </ItemGroup>
     <ItemGroup>
         <!-- Native libraries load from disk, so they stay beside the exe rather than in the single-file bundle. -->
-        <ContentWithTargetPath Include="OpenVR\openvr_api.dll">
+        <None Update="PhotinoX\LICENSE" CopyToOutputDirectory="PreserveNewest" TargetPath="licenses\PhotinoX.txt" />
+        <None Include="$(PkgRtMidi_Net)\LICENSE.md" CopyToOutputDirectory="PreserveNewest" TargetPath="licenses\RtMidi.Net.txt" />
+        <None Update="Services\Midi\RtMidi.LICENSE" CopyToOutputDirectory="PreserveNewest" TargetPath="licenses\RtMidi.txt" />
+        <ContentWithTargetPath Include="OpenVR\openvr_api.dll" Condition="'$(RuntimeIdentifier)' == 'win-x64'">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
             <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
             <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
             <TargetPath>openvr_api.dll</TargetPath>
         </ContentWithTargetPath>
+        <ContentWithTargetPath Include="OpenVR\libopenvr_api.so" Condition="'$(RuntimeIdentifier)' == 'linux-x64'"
+                               CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"
+                               ExcludeFromSingleFile="true" TargetPath="libopenvr_api.so" />
+        <ContentWithTargetPath Include="OpenVR\linux-arm64\libopenvr_api.so" Condition="'$(RuntimeIdentifier)' == 'linux-arm64'"
+                               CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"
+                               ExcludeFromSingleFile="true" TargetPath="libopenvr_api.so" />
+        <None Update="OpenVR\LICENSE" CopyToOutputDirectory="PreserveNewest" TargetPath="licenses\OpenVR.txt" />
     </ItemGroup>
     <ItemGroup>
         <Content Update="SteamVR\**\*">
@@ -95,42 +98,55 @@
     <ItemGroup>
       <Folder Include="Extensions\" />
     </ItemGroup>
-    <!-- The SteamVR driver is C++, which dotnet can't build, so Visual Studio's MSBuild is found with vswhere.
+    <!-- The SteamVR driver is C++, which dotnet can't build: Windows uses Visual Studio's MSBuild, found with vswhere,
+         and Linux uses g++ through build-linux.sh. Releases build the Linux driver in Valve's runtime first.
          It ships in SteamVR\driver\fitosc; SteamVRDriverService copies it out of the app folder before registering it. -->
     <PropertyGroup>
         <SteamVRDriverDir>$(MSBuildThisFileDirectory)..\SteamVRDriver\</SteamVRDriverDir>
-        <SteamVRDriverDll>$(SteamVRDriverDir)fitosc\bin\win64\driver_fitosc.dll</SteamVRDriverDll>
+        <SteamVRPlatform Condition="'$(RuntimeIdentifier)' == 'win-x64'">win64</SteamVRPlatform>
+        <SteamVRPlatform Condition="'$(RuntimeIdentifier)' == 'linux-x64'">linux64</SteamVRPlatform>
+        <SteamVRPlatform Condition="'$(RuntimeIdentifier)' == 'linux-arm64'">linuxarm64</SteamVRPlatform>
+        <SteamVRDriverFile Condition="'$(RuntimeIdentifier)' == 'win-x64'">driver_fitosc.dll</SteamVRDriverFile>
+        <SteamVRDriverFile Condition="'$(RuntimeIdentifier)' != 'win-x64'">driver_fitosc.so</SteamVRDriverFile>
+        <SteamVRDriverLibrary>$(SteamVRDriverDir)fitosc\bin\$(SteamVRPlatform)\$(SteamVRDriverFile)</SteamVRDriverLibrary>
         <VsWhere>$(MSBuildProgramFiles32)\Microsoft Visual Studio\Installer\vswhere.exe</VsWhere>
     </PropertyGroup>
     <ItemGroup>
-        <SteamVRDriverSource Include="$(SteamVRDriverDir)src\**;$(SteamVRDriverDir)third_party\**;$(SteamVRDriverDir)FitOSC.SteamVRDriver.vcxproj" />
+        <SteamVRDriverSource Include="$(SteamVRDriverDir)src\**;$(SteamVRDriverDir)third_party\**;$(SteamVRDriverDir)FitOSC.SteamVRDriver.vcxproj;$(SteamVRDriverDir)build-linux.sh" />
     </ItemGroup>
-    <Target Name="BuildSteamVRDriver" BeforeTargets="BeforeBuild" Inputs="@(SteamVRDriverSource)" Outputs="$(SteamVRDriverDll)">
+    <Target Name="BuildSteamVRDriver" BeforeTargets="BeforeBuild" Condition="'$(RuntimeIdentifier)' == 'win-x64'" Inputs="@(SteamVRDriverSource)" Outputs="$(SteamVRDriverLibrary)">
         <Exec Condition="Exists('$(VsWhere)')" ConsoleToMSBuild="true" StandardOutputImportance="low"
               Command="&quot;$(VsWhere)&quot; -latest -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -find MSBuild\**\Bin\MSBuild.exe">
             <Output TaskParameter="ConsoleOutput" PropertyName="VsMSBuild" />
         </Exec>
         <Warning Condition="'$(VsMSBuild)' == ''" Text="Visual Studio C++ tools not found; building without the SteamVR driver." />
         <!-- This target only runs when the driver sources are newer than the DLL, so one left from an earlier build is stale. -->
-        <Delete Condition="'$(VsMSBuild)' == ''" Files="$(SteamVRDriverDll)" />
+        <Delete Condition="'$(VsMSBuild)' == ''" Files="$(SteamVRDriverLibrary)" />
         <Exec Condition="'$(VsMSBuild)' != ''" Command="&quot;$(VsMSBuild)&quot; &quot;$(SteamVRDriverDir)FitOSC.SteamVRDriver.vcxproj&quot; -p:Configuration=Release -p:Platform=x64 -nologo -v:m" />
     </Target>
-    <Target Name="IncludeSteamVRDriver" AfterTargets="BuildSteamVRDriver" BeforeTargets="AssignTargetPaths" Condition="Exists('$(SteamVRDriverDll)')">
+    <Target Name="BuildSteamVRDriverLinux" BeforeTargets="BeforeBuild" Condition="'$(RuntimeIdentifier)' != 'win-x64' and $([MSBuild]::IsOSPlatform('Linux'))" Inputs="@(SteamVRDriverSource)" Outputs="$(SteamVRDriverLibrary)">
+        <PropertyGroup>
+            <Gpp>g++</Gpp>
+            <Gpp Condition="'$(RuntimeIdentifier)' == 'linux-arm64'">aarch64-linux-gnu-g++</Gpp>
+        </PropertyGroup>
+        <Exec Command="command -v $(Gpp)" ConsoleToMSBuild="true" StandardOutputImportance="low" IgnoreExitCode="true">
+            <Output TaskParameter="ConsoleOutput" PropertyName="GppPath" />
+        </Exec>
+        <Warning Condition="'$(GppPath)' == ''" Text="$(Gpp) not found; building without the SteamVR driver." />
+        <Delete Condition="'$(GppPath)' == ''" Files="$(SteamVRDriverLibrary)" />
+        <Exec Condition="'$(GppPath)' != ''" Command="sh &quot;$(SteamVRDriverDir)build-linux.sh&quot;" EnvironmentVariables="CXX=$(Gpp)" />
+    </Target>
+    <Target Name="IncludeSteamVRDriver" AfterTargets="BuildSteamVRDriver;BuildSteamVRDriverLinux" BeforeTargets="AssignTargetPaths" Condition="Exists('$(SteamVRDriverLibrary)')">
         <ItemGroup>
-            <_SteamVRDriverFile Include="$(SteamVRDriverDir)fitosc\**\*"
-                                Exclude="$(SteamVRDriverDir)fitosc\**\*.lib;$(SteamVRDriverDir)fitosc\**\*.exp;$(SteamVRDriverDir)fitosc\**\*.pdb" />
+            <!-- Only this platform's library: the other one can be there from another build. -->
+            <_SteamVRDriverFile Include="$(SteamVRDriverDir)fitosc\**\*" Exclude="$(SteamVRDriverDir)fitosc\bin\**\*" />
+            <_SteamVRDriverFile Include="$(SteamVRDriverLibrary)" LibraryDir="bin\$(SteamVRPlatform)\" />
             <ContentWithTargetPath Include="@(_SteamVRDriverFile)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"
-                                   ExcludeFromSingleFile="true" TargetPath="SteamVR\driver\fitosc\%(_SteamVRDriverFile.RecursiveDir)%(_SteamVRDriverFile.Filename)%(_SteamVRDriverFile.Extension)" />
+                                   ExcludeFromSingleFile="true" TargetPath="SteamVR\driver\fitosc\%(_SteamVRDriverFile.LibraryDir)%(_SteamVRDriverFile.RecursiveDir)%(_SteamVRDriverFile.Filename)%(_SteamVRDriverFile.Extension)" />
         </ItemGroup>
     </Target>
     <ItemGroup>
       <Protobuf Include="Utilities\BLE\ESPHome\api.proto" GrpcServices="None" />
       <None Update="Utilities\BLE\ESPHome\ESPHome-LICENSE" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" TargetPath="licenses\ESPHome.txt" />
-    </ItemGroup>
-    <ItemGroup>
-      <None Remove="Assets\icon.ico" />
-      <AvaloniaResource Include="Assets\icon.ico">
-        <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-      </AvaloniaResource>
     </ItemGroup>
 </Project>

@@ -16,7 +16,6 @@ public class FTMSTreadmillService(ILogger logger, AppStateService appState, Base
     private static readonly Guid TreadmillData = Guid.Parse("00002acd-0000-1000-8000-00805f9b34fb");
     private static readonly Guid StatusPoint = Guid.Parse("00002ada-0000-1000-8000-00805f9b34fb");
     private static readonly Guid SupportedSpeed = Guid.Parse("00002ad4-0000-1000-8000-00805f9b34fb");
-    private static readonly Guid SupportedIncline = Guid.Parse("00002ad5-0000-1000-8000-00805f9b34fb");
 
     // Control Point response: 0x80, request opcode, result code (0x01 = success).
     private const byte ResponseCode = 0x80;
@@ -88,7 +87,6 @@ public class FTMSTreadmillService(ILogger logger, AppStateService appState, Base
         // Subscribe to optional characteristics
         await Client.SubscribeAsync(StatusPoint, HandleStatus, cancellationToken);
         await Client.SubscribeAsync(SupportedSpeed, null, cancellationToken);
-        await Client.SubscribeAsync(SupportedIncline, null, cancellationToken);
 
         await ReadConfigurationAsync(cancellationToken);
         return true;
@@ -275,51 +273,23 @@ public class FTMSTreadmillService(ILogger logger, AppStateService appState, Base
     private async Task ReadConfigurationAsync(CancellationToken cancellationToken)
     {
         var (minSpeed, maxSpeed, stepSpeed) = await ReadSupportedSpeedRangeAsync(cancellationToken);
-        var (minIncline, maxIncline, stepIncline) = await ReadSupportedInclineRangeAsync(cancellationToken);
+        var incline = await FtmsInclineRange.ReadAsync(Client, cancellationToken);
+        if (incline == null)
+            logger.LogWarning("Failed to read Supported Incline Range or data was invalid.");
+        else
+            logger.LogInformation("Supported Incline Range: {Min:F1}%–{Max:F1}% (step {Step:F1}%)", incline.Min, incline.Max, incline.Step);
         _configuration = new TreadmillConfiguration
         {
             MinSpeed = minSpeed,
             MaxSpeed = maxSpeed,
             SpeedIncrement = stepSpeed,
-            MinIncline = minIncline,
-            MaxIncline = maxIncline,
-            InclineIncrement = stepIncline,
+            MinIncline = incline?.Min ?? 0,
+            MaxIncline = incline?.Max ?? 0,
+            InclineIncrement = incline?.Step ?? 0,
             Commands = TreadmillCommands.All
         };
         RaiseConfiguration(_configuration);
     }
-
-    /// <summary>
-    /// Reads the treadmill's supported inclination range from the FTMS characteristic (0x2AD5).
-    /// Returns the minimum, maximum, and step in percent (%).
-    /// </summary>
-    private async Task<(decimal Min, decimal Max, decimal Step)> ReadSupportedInclineRangeAsync(CancellationToken cancellationToken)
-    {
-        var data = await Client.ReadAsync(SupportedIncline, cancellationToken);
-        if (data == null || data.Length < 6)
-        {
-            logger.LogWarning("Failed to read Supported Incline Range or data was invalid.");
-            return (0, 0, 0);
-        }
-
-        // Min and max are sint16, the increment uint16, little endian, unit = 0.1%
-        short minRaw = BinaryPrimitives.ReadInt16LittleEndian(data.AsSpan(0));
-        short maxRaw = BinaryPrimitives.ReadInt16LittleEndian(data.AsSpan(2));
-        ushort stepRaw = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(4));
-
-        // Convert from 0.1% to %
-        decimal minPercent = Math.Round(minRaw / 10.0m, 1);
-        decimal maxPercent = Math.Round(maxRaw / 10.0m, 1);
-        decimal stepPercent = Math.Round(stepRaw / 10.0m, 1);
-
-        logger.LogInformation(
-            "Supported Incline Range: {Min:F1}%–{Max:F1}% (step {Step:F1}%)",
-            minPercent, maxPercent, stepPercent
-        );
-
-        return (minPercent, maxPercent, stepPercent);
-    }
-
 
     /// <summary>
     /// Reads the treadmill's supported speed range from the FTMS characteristic (0x2AD4).

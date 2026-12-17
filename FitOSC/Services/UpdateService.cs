@@ -26,16 +26,16 @@ public sealed class UpdateService : IHostedService, IDisposable
 {
     private const string RepoUrl = "https://github.com/Duinrahaic/FitOSC";
 
-    // Velopack channel names: stable releases are packed on the default Windows channel.
-    private const string StableChannel = "win";
-    private const string DevChannel = "dev";
+    // Velopack channel names. Both platforms share each GitHub release, so every channel belongs to one platform.
+    private static readonly string StableChannel = OperatingSystem.IsWindows() ? "win" : "linux";
+    private static readonly string DevChannel = OperatingSystem.IsWindows() ? "dev" : "linux-dev";
 
     private static readonly TimeSpan CheckInterval = TimeSpan.FromHours(6);
 
     private readonly ConfigurationService _configService;
     private readonly ILogger<UpdateService> _logger;
     private readonly SemaphoreSlim _busy = new(1, 1);
-    private UpdateManager _manager;
+    private UpdateManager? _manager;
     private UpdateInfo? _update;
     private Timer? _timer;
 
@@ -43,8 +43,8 @@ public sealed class UpdateService : IHostedService, IDisposable
 
     public string CurrentVersion { get; } = ReadAssemblyVersion();
 
-    /// <summary>False when running a build that Setup did not install, such as one started from the IDE.</summary>
-    public bool IsInstalled { get; }
+    /// <summary>False when running a build that isn't from Setup or an AppImage, such as one started from the IDE.</summary>
+    public bool IsInstalled => _manager is not null;
 
     /// <summary>The channel the running build was packed for.</summary>
     public UpdateChannel InstalledChannel { get; }
@@ -62,7 +62,9 @@ public sealed class UpdateService : IHostedService, IDisposable
         _configService = configService;
         _logger = logger;
 
-        IsInstalled = new UpdateManager(new GithubSource(RepoUrl, null, false)).IsInstalled;
+        if (!new UpdateManager(new GithubSource(RepoUrl, null, false)).IsInstalled)
+            return;
+
         InstalledChannel = VelopackLocator.Current.Channel == DevChannel ? UpdateChannel.Dev : UpdateChannel.Stable;
         _manager = CreateManager();
     }
@@ -88,7 +90,7 @@ public sealed class UpdateService : IHostedService, IDisposable
     /// <summary>Checks for an update and, with automatic updates on, downloads it. Skipped while another check or download runs.</summary>
     public async Task CheckAsync()
     {
-        if (!IsInstalled || !await _busy.WaitAsync(0))
+        if (_manager is null || !await _busy.WaitAsync(0))
             return;
 
         try
@@ -108,7 +110,7 @@ public sealed class UpdateService : IHostedService, IDisposable
             if (_manager.UpdatePendingRestart?.Version == _update.TargetFullRelease.Version)
                 SetStatus(UpdateStatus.Ready);
             else if (_configService.GetConfiguration().Updates.AutoUpdate)
-                await DownloadAsync(_update);
+                await DownloadAsync(_manager, _update);
             else
                 SetStatus(UpdateStatus.Available);
         }
@@ -129,10 +131,10 @@ public sealed class UpdateService : IHostedService, IDisposable
         await _busy.WaitAsync();
         try
         {
-            if (_update is null)
+            if (_manager is null || _update is null)
                 return;
             if (Status != UpdateStatus.Ready)
-                await DownloadAsync(_update);
+                await DownloadAsync(_manager, _update);
 
             _logger.LogInformation("Restarting to install {Version}", NewVersion);
             _manager.ApplyUpdatesAndRestart(_update.TargetFullRelease);
@@ -173,11 +175,11 @@ public sealed class UpdateService : IHostedService, IDisposable
         await CheckAsync();
     }
 
-    private async Task DownloadAsync(UpdateInfo update)
+    private async Task DownloadAsync(UpdateManager manager, UpdateInfo update)
     {
         DownloadProgress = 0;
         SetStatus(UpdateStatus.Downloading);
-        await _manager.DownloadUpdatesAsync(update, progress =>
+        await manager.DownloadUpdatesAsync(update, progress =>
         {
             DownloadProgress = progress;
             Changed?.Invoke();

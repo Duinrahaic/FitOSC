@@ -1,0 +1,87 @@
+name: Build Linux x64
+description: Pack the self-contained Linux desktop app as an AppImage, with its update packages, for a GitHub release.
+inputs:
+  version:
+    description: Version shared with the Windows build
+    required: true
+  channel:
+    description: Velopack channel the AppImage updates from, linux for Stable or linux-dev for Dev
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-dotnet@v6
+      with:
+        dotnet-version: '8.0.x'
+
+    # SteamVR runs its drivers inside Valve's sniper runtime (glibc 2.31), which is older than this runner.
+    # The publish step below picks up the library instead of rebuilding it.
+    - name: Build the SteamVR driver
+      shell: bash
+      run: |
+        docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/SteamVRDriver:/driver" \
+          registry.gitlab.steamos.cloud/steamrt/sniper/sdk:3.0.20261110.268881 sh /driver/build-linux.sh
+
+    - name: Publish FitOSC for Linux
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+      run: dotnet publish FitOSC/FitOSC.csproj --configuration Release --runtime linux-x64 --self-contained --output ./publish -p:Version="$VERSION"
+
+    - name: Check the SteamVR driver loads in SteamVR's runtime
+      shell: bash
+      run: |
+        newest_glibc=$(objdump -T ./publish/SteamVR/driver/fitosc/bin/linux64/driver_fitosc.so | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -1)
+        echo "The SteamVR driver needs $newest_glibc"
+        printf '%s\n' "$newest_glibc" GLIBC_2.31 | sort -VC
+
+    # WebKitGTK and what it loads are bundled from these packages. vpk needs squashfs-tools and zstd.
+    - name: Install packaging tools
+      shell: bash
+      env:
+        LINUXDEPLOY_URL: https://github.com/linuxdeploy/linuxdeploy/releases/download/1-alpha-20251107-1/linuxdeploy-x86_64.AppImage
+        LINUXDEPLOY_SHA256: c20cd71e3a4e3b80c3483cef793cda3f4e990aca14014d23c544ca3ce1270b4d
+      run: |
+        sudo apt-get update
+        sudo apt-get install --yes --no-install-recommends libwebkit2gtk-4.1-0 libnotify4 librsvg2-common \
+          gstreamer1.0-plugins-base gstreamer1.0-plugins-good patchelf squashfs-tools zstd
+        mkdir -p ~/.local/bin
+        curl --fail --silent --show-error --location --output ~/.local/bin/linuxdeploy "$LINUXDEPLOY_URL"
+        echo "$LINUXDEPLOY_SHA256  $HOME/.local/bin/linuxdeploy" | sha256sum --check
+        chmod +x ~/.local/bin/linuxdeploy
+        echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+        dotnet tool install --global vpk --version 1.2.161
+
+    - name: Bundle WebKitGTK with FitOSC
+      shell: bash
+      env:
+        APPIMAGE_EXTRACT_AND_RUN: 1 # Runs linuxdeploy without FUSE, which the runner doesn't have.
+      run: bash "$GITHUB_ACTION_PATH/create-appdir.sh" ./publish ./FitOSC.AppDir
+
+    # The previous build on this channel lets vpk build a delta package. --pre also covers stable releases: the
+    # channel alone decides which feed is read. Without an earlier Linux build, this downloads nothing.
+    - name: Download previous Linux build
+      shell: bash
+      env:
+        CHANNEL: ${{ inputs.channel }}
+      run: vpk download github --repoUrl https://github.com/${{ github.repository }} --token ${{ github.token }} --channel "$CHANNEL" --pre --outputDir ./releases
+
+    - name: Pack AppImage and update packages
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        CHANNEL: ${{ inputs.channel }}
+      run: >-
+        vpk pack --packId FitOSC --packVersion "$VERSION" --packDir ./FitOSC.AppDir --mainExe FitOSC --runtime linux-x64
+        --packTitle FitOSC --packAuthors Duinrahaic --channel "$CHANNEL"
+        --outputDir ./releases
+
+    - uses: actions/upload-artifact@v7
+      with:
+        name: linux-x64
+        path: releases
+        if-no-files-found: error
+        compression-level: 0
+        retention-days: 7
+        overwrite: true

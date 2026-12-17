@@ -5,6 +5,8 @@
       "app_key": "fitosc.treadmill",
       "launch_type": "binary",
       "binary_path_windows": "../FitOSC.exe",
+      "binary_path_linux": "../FitOSC",
+      "binary_path_linux_arm": "../FitOSC",
       "is_dashboard_overlay": false,
       "strings": {
         "en_us": {

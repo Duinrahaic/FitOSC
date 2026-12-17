@@ -1,4 +1,3 @@
-@using Avalonia.Controls.ApplicationLifetimes
 @using FitOSC.Models
 @using FitOSC.Services
 @using FitOSC.Services.Configuration
@@ -9,6 +8,7 @@
 @inject TreadmillManager TreadmillManager
 @inject AppStateService AppStateService
 @inject OnboardingService OnboardingService
+@inject IJSRuntime JS
 @inject ILogger<OnboardingModal> Logger
 @implements IDisposable
 
@@ -156,7 +156,7 @@
                                     <p class="ob-empty">No treadmills found. Make sure yours is on and not connected to another app.</p>
                                 }
                             </div>
-                            @if (!string.IsNullOrEmpty(TreadmillManager.LastConnectionError))
+                            @if (!IsConnected && !string.IsNullOrEmpty(TreadmillManager.LastConnectionError))
                             {
                                 <p class="ob-error" role="alert">@TreadmillManager.LastConnectionError</p>
                             }
@@ -360,12 +360,16 @@
         try
         {
             // Several short scans so devices appear as they are found.
-            for (var i = 0; i < 5; i++)
+            for (var i = 0; i < 5 && !IsConnected; i++)
             {
                 foreach (var device in await TreadmillManager.ScanAsync(TimeSpan.FromSeconds(2), _connection))
                     _discoveredDevices[device.Name] = device.Rssi;
                 await InvokeAsync(StateHasChanged);
             }
+        }
+        catch (RelayInUseException)
+        {
+            Logger.LogDebug("Discovery stopped because the treadmill connected to the relay");
         }
         catch (Exception ex)
         {
@@ -405,15 +409,9 @@
 
     private Task DisconnectTreadmill() => TreadmillManager.DisconnectAsync();
 
-    // The app window's clipboard, not the web page's: it needs no page focus or browser permission.
     private async Task CopyGroupCode()
     {
-        await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
-        {
-            var window = ((IClassicDesktopStyleApplicationLifetime)Avalonia.Application.Current!.ApplicationLifetime!).MainWindow!;
-            return window.Clipboard!.SetTextAsync(WalkiesGroupCode);
-        });
-        _copied = true;
+        _copied = await JS.InvokeAsync<bool>("copyText", WalkiesGroupCode);
     }
 
     private async Task CompleteOnboarding()

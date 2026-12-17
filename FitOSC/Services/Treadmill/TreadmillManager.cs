@@ -18,6 +18,9 @@ public sealed record RelayCheckResult(bool Busy, int? WifiRssi = null)
     public static readonly RelayCheckResult Later = new(true);
 }
 
+internal sealed class RelayInUseException()
+    : InvalidOperationException("Disconnect the treadmill before scanning this ESPHome relay.");
+
 /// <summary>
 /// Manages treadmill services (FTMS and the vendor drivers)
 /// and provides a unified interface for connecting and controlling treadmills.
@@ -630,9 +633,7 @@ public class TreadmillManager(ILoggerFactory loggerFactory, AppStateService appS
     }
 
     /// <summary>
-    /// Scans for available Bluetooth treadmill devices. A relay the active treadmill is connected through is scanned
-    /// over that session, since an ESPHome relay streams advertisements to one API session only; any other connection
-    /// gets a client for the scan alone.
+    /// Scans for available treadmills on a dedicated client. The active relay is reserved for treadmill commands.
     /// </summary>
     /// <param name="duration">How long to scan for devices.</param>
     /// <param name="connection">Where to scan; the saved connection when null.</param>
@@ -649,8 +650,10 @@ public class TreadmillManager(ILoggerFactory loggerFactory, AppStateService appS
             await _sessionLock.WaitAsync();
             try
             {
-                if (_activeClient is ESPHomeBluetoothClient { IsRelayConnected: true } live && _sessionConnection == settings)
-                    return await live.ScanAsync(duration);
+                // A live scan would hold the same lock as Stop and speed writes. ESPHome only streams
+                // advertisements to one session, so a second client cannot scan this relay either.
+                if (_activeClient is ESPHomeBluetoothClient { IsRelayConnected: true } && _sessionConnection == settings)
+                    throw new RelayInUseException();
 
                 return await ScanWithNewClientAsync(duration, settings);
             }
@@ -659,7 +662,7 @@ public class TreadmillManager(ILoggerFactory loggerFactory, AppStateService appS
                 _sessionLock.Release();
             }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not RelayInUseException)
         {
             LastConnectionError = ex.Message;
             throw;

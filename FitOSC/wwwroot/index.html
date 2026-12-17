@@ -16,6 +16,24 @@
 
 </div>
 
+<script>
+    // Local WebView schemes do not always expose navigator.clipboard.
+    window.copyText = function (text) {
+        const input = document.createElement('textarea');
+        input.value = text;
+        input.style.position = 'fixed';
+        input.style.opacity = '0';
+        const focus = document.activeElement;
+        document.body.appendChild(input);
+        input.select();
+        try {
+            return document.execCommand('copy');
+        } finally {
+            input.remove();
+            focus?.focus();
+        }
+    };
+</script>
 <script src="js/three.min.js"></script>
 <script src="js/treadmillDisplay.js"></script>
 <script autostart="true" src="_framework/blazor.webview.js"></script>

@@ -1,4 +1,4 @@
-﻿@using FitOSC.Services.State
+@using FitOSC.Services.State
 @using FitOSC.Services.Treadmill
 @using FitOSC.Services.Configuration
 @using FitOSC.Services
@@ -11,14 +11,6 @@
 @implements IAsyncDisposable
 
 <div class="treadmill-display">
-    @*<div class="treadmill-display-indicators">
-        <InterfaceStatusIndicator Interface="AppInterface.Bluetooth" />
-        <InterfaceStatusIndicator Interface="AppInterface.VR" />
-        <InterfaceStatusIndicator Interface="AppInterface.OSC" />
-        <div class="icon" @onclick="OpenSettings" style="cursor: pointer;">
-            <i class="fa-solid fa-cog"></i>
-        </div>
-    </div>*@
     @* History first: while it shows, the live readout after it steps aside *@
     <SessionHistory />
     <TreadmillMetrics />
@@ -36,199 +28,112 @@
     </div>
 </div>
 
-<SettingsModal @bind-IsOpen="_isSettingsOpen" @ref="_settingsModal" />
 <OnboardingModal @bind-IsOpen="_showOnboarding" />
 
 @code {
-    private SettingsModal? _settingsModal;
-    private bool _isSettingsOpen = false;
-    private bool _showOnboarding = false;
-    private bool _threeJsInitialized = false;
-
-    private float _lastSpeed = -1;
-    private float _lastHorizontal = -999;
-    private float _lastVertical = -999;
-    private bool _lastWalkingMode = false;
-    private bool _isManualOverride = false;
-    private bool _previousManualOverride = false;
-    private PeriodicTimer? _updateTimer;
-    private CancellationTokenSource? _timerCts;
-    private AppStateInfo? _latestData;
-    private bool _hasPendingUpdate = false;
-
-    // Adaptive timing: 30fps when active, idle when no changes
-    private const int ActiveIntervalMs = 33; // ~30fps - matches Three.js target
-
-    private bool HasTelemetry() => _latestData?.HasMetrics ?? false;
+    private bool _showOnboarding;
+    private bool _isManualOverride;
+    private bool _initialized;
+    private bool _disposed;
+    private bool _sentWalkingState;
+    private bool _walking;
+    private float _speed;
+    private float _horizontal;
 
     protected override void OnInitialized()
     {
-        AppStateService.AppStateUpdated += HandleAppStateUpdated;
         OnboardingService.OnShowOnboarding += HandleShowOnboarding;
-        StartUpdateLoop();
+        _showOnboarding = !ConfigService.GetConfiguration().User.OnboardingCompleted;
+    }
 
-        // Check if onboarding should be shown
+    private void HandleShowOnboarding()
+    {
         var config = ConfigService.GetConfiguration();
-        _showOnboarding = !config.User.OnboardingCompleted;
-    }
-
-    private async void HandleShowOnboarding()
-    {
-        try
-        {
-            Logger.LogInformation("ShowOnboarding triggered via OnboardingService");
-
-            // Reset onboarding completed flag so wizard behaves as fresh
-            var config = ConfigService.GetConfiguration();
-            config.User.OnboardingCompleted = false;
-            ConfigService.SaveConfiguration(config);
-            Logger.LogInformation("Onboarding wizard relaunched, OnboardingCompleted reset to false");
-
-            // Close settings and show onboarding
-            await _settingsModal?.Close()!;
-            _isSettingsOpen = false; // Explicitly ensure settings stays closed
-            _showOnboarding = true;
-            await InvokeAsync(StateHasChanged);
-        }
-        catch (Exception e)
-        {
-            // Do Nothing
-        }
-    }
-
-    private void StartUpdateLoop()
-    {
-        _timerCts = new CancellationTokenSource();
-        _ = RunUpdateLoopAsync(_timerCts.Token);
-    }
-
-    private async Task RunUpdateLoopAsync(CancellationToken cancellationToken)
-    {
-        _updateTimer = new PeriodicTimer(TimeSpan.FromMilliseconds(ActiveIntervalMs));
-
-        try
-        {
-            while (await _updateTimer.WaitForNextTickAsync(cancellationToken))
-            {
-                if (_hasPendingUpdate)
-                {
-                    await ProcessPendingUpdate();
-                    _hasPendingUpdate = false;
-                }
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            // Expected on disposal
-        }
-    }
-
-    // Only re-render when manual override state changes (the only UI element)
-    protected override bool ShouldRender()
-    {
-        var shouldRender = _isManualOverride != _previousManualOverride;
-        _previousManualOverride = _isManualOverride;
-        return shouldRender;
+        config.User.OnboardingCompleted = false;
+        ConfigService.SaveConfiguration(config);
+        _showOnboarding = true;
+        InvokeAsync(StateHasChanged);
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender && !_threeJsInitialized)
+        if (!firstRender) return;
+
+        _initialized = await JSRuntime.InvokeAsync<bool>("TreadmillDisplay.initialize", "display");
+        if (_disposed)
         {
-            try
-            {
-                await JSRuntime.InvokeVoidAsync("TreadmillDisplay.initialize", "display");
-                _threeJsInitialized = true;
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"Failed to initialize Three.js display: {ex.Message}");
-            }
-        }
-    }
-
-    private void HandleAppStateUpdated(AppStateInfo data)
-    {
-        _latestData = data;
-        _hasPendingUpdate = true; // Signal the update loop to process
-
-        var newOverrideState = data.Walking.IsManualOverride;
-        if (newOverrideState != _isManualOverride)
-        {
-            _isManualOverride = newOverrideState;
-            InvokeAsync(StateHasChanged);
-        }
-    }
-
-    private async Task ProcessPendingUpdate()
-    {
-        if (!_threeJsInitialized || _latestData == null)
+            await DisposeSceneAsync();
             return;
+        }
+        AppStateService.AppStateUpdated += HandleAppStateUpdated;
+        await UpdateDisplay();
+    }
 
+    // AppState throttles telemetry. Three.js interpolates between changes on its own frame clock.
+    private void HandleAppStateUpdated(AppStateInfo state)
+    {
+        var walking = state.Walking;
+        if (_isManualOverride != walking.IsManualOverride ||
+            WalkingChanged(walking.Mode != WalkingMode.Disabled, walking.Velocity, walking.Horizontal))
+            InvokeAsync(UpdateDisplay);
+    }
+
+    // The scene sleeps at exactly zero and needs the first nonzero speed to wake up.
+    private bool WalkingChanged(bool enabled, float speed, float horizontal) =>
+        !_sentWalkingState || enabled != _walking || (speed == 0f) != (_speed == 0f)
+        || Math.Abs(speed - _speed) > 0.001f || Math.Abs(horizontal - _horizontal) > 0.001f;
+
+    private async Task UpdateDisplay()
+    {
+        if (_disposed) return;
+
+        if (_isManualOverride != AppStateService.IsManualOverrideActive)
+        {
+            _isManualOverride = AppStateService.IsManualOverrideActive;
+            StateHasChanged();
+        }
+
+        if (!_initialized) return;
+        var enabled = AppStateService.CurrentWalkingMode != WalkingMode.Disabled;
+        var speed = AppStateService.LatestWalkingVelocity;
+        var horizontal = AppStateService.LatestWalkingHorizontal;
+        if (!WalkingChanged(enabled, speed, horizontal)) return;
+
+        _walking = enabled;
+        _speed = speed;
+        _horizontal = horizontal;
+        _sentWalkingState = true;
         try
         {
-            var data = _latestData;
-
-            var walkingVelocity = data.Walking.Velocity;
-            var walkingHorizontal = data.Walking.Horizontal;
-            var walkingVertical = data.Walking.Vertical;
-            var isWalkingModeEnabled = data.Walking.Mode != WalkingMode.Disabled;
-            
-            const float threshold = 0.001f;
-
-            if (Math.Abs(walkingVelocity - _lastSpeed) > threshold)
-            {
-                await JSRuntime.InvokeVoidAsync("TreadmillDisplay.setSpeed", walkingVelocity);
-                _lastSpeed = walkingVelocity;
-            }
-
-            if (_lastWalkingMode != isWalkingModeEnabled)
-            {
-                await JSRuntime.InvokeVoidAsync("TreadmillDisplay.setWalkingMode", isWalkingModeEnabled);
-                _lastWalkingMode = isWalkingModeEnabled;
-            }
-
-            if (Math.Abs(walkingHorizontal - _lastHorizontal) > threshold || Math.Abs(walkingVertical - _lastVertical) > threshold)
-            {
-                await JSRuntime.InvokeVoidAsync("TreadmillDisplay.setWalkingDirection", walkingHorizontal, walkingVertical);
-                _lastHorizontal = walkingHorizontal;
-                _lastVertical = walkingVertical;
-            }
+            await JSRuntime.InvokeVoidAsync("TreadmillDisplay.setWalking", enabled, _speed, _horizontal);
         }
-        catch (Exception ex)
+        catch (JSException ex)
         {
-            Console.WriteLine($"Failed to update visualization: {ex.Message}");
+            _sentWalkingState = false;
+            Logger.LogWarning(ex, "Failed to update the treadmill display");
         }
-    }
-
-    private void OpenSettings()
-    {
-        _isSettingsOpen = true;
     }
 
     public async ValueTask DisposeAsync()
     {
+        _disposed = true;
         AppStateService.AppStateUpdated -= HandleAppStateUpdated;
         OnboardingService.OnShowOnboarding -= HandleShowOnboarding;
+        await DisposeSceneAsync();
+    }
 
-        // Cancel and dispose timer
-        _timerCts?.Cancel();
-        _timerCts?.Dispose();
-        _timerCts = null;
+    private async ValueTask DisposeSceneAsync()
+    {
+        if (!_initialized) return;
 
-        _updateTimer?.Dispose();
-        _updateTimer = null;
-
-        if (_threeJsInitialized)
+        _initialized = false;
+        try
         {
-            try
-            {
-                await JSRuntime.InvokeVoidAsync("TreadmillDisplay.dispose");
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"Failed to dispose Three.js display: {ex.Message}");
-            }
+            await JSRuntime.InvokeVoidAsync("TreadmillDisplay.dispose");
+        }
+        catch (JSDisconnectedException)
+        {
+            // The window has already closed.
         }
     }
 }

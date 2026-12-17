@@ -19,6 +19,11 @@ command, sub-command (not for `Q`), data, `(sum of command, sub and data) XOR 5A
   paused. PAUSE `02-53-0A-07-03`. STOP `02-53-03-0C-03`.
 - Speed and incline always go together: `02-53-02-<speed>-<incline>-<checksum>-03`, both in tenths (km/h and %),
   rounded to the nearest tenth (3.28 km/h is sent as 3.3). 3.0 km/h at 0 % is `02-53-02-1E-00-29-03`; at 1.0 % it is `02-53-02-1E-0A-27-03`.
+- Reads the incline step from the Fitness Machine Service (`2ad5`) at connect; the log shows
+  `UREVO reported incline step …`. Incline moves by that step and is rounded to it before it is sent. Without a
+  reported step it is 1 %.
+- The URTM036 and the CyberWalk (URTM051) report a 1.0 % step and drop any fraction of a percent: told 0.9 %, the deck
+  goes to 0 %.
 
 | Value | Status field | Shown as |
 |---|---|---|
@@ -58,8 +63,8 @@ Stand beside the belt for every first command. Use speeds up to 4 km/h and incli
 4. **Speed.** Speed **+** once: the belt rises about 0.3 km/h and the bytes carry the new speed with the current
    incline. `FitOSC.setSpeed(3.0)` gives `02-53-02-1E-<incline>-…`.
 5. **Incline.** Only on a model with incline (line 1 logged an incline range): at 3.0 km/h, `FitOSC.setIncline(1)`
-   gives `02-53-02-1E-0A-27-03` and the treadmill reaches 1.0 %, speed unchanged. Incline **+** and **-** step 0.1 %
-   (one press from 1.0 % sends incline byte `0B` or `09`). `FitOSC.setIncline(0)` returns to 0 %.
+   gives `02-53-02-1E-0A-27-03` and the treadmill reaches 1.0 %, speed unchanged. Incline **+** and **-** move by
+   the step logged at connect (at 1 %, one press from 1.0 % sends incline byte `14` or `00`). `FitOSC.setIncline(0)` returns to 0 %.
 6. **Pause, resume, stop.** PAUSE: `02-53-0A-07-03`, state Paused. START: `02-53-09-06-03`, belt resumes. STOP:
    `02-53-03-0C-03`, belt stops.
 7. **Miles.** Only if the console can switch to miles: switch it, run 2.0 mph by the console and record what FitOSC

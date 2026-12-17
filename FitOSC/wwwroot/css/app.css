@@ -34,12 +34,12 @@
   color: #121212;
 }
 .btn-primary:hover:not(:disabled), .btn-connect:hover:not(:disabled), .btn-scan:hover:not(:disabled) {
-  background: #48a8f5;
-  border-color: #48a8f5;
+  background: rgb(28.1206636501%, 66.0030165913%, 96.1146304676%);
+  border-color: rgb(28.1206636501%, 66.0030165913%, 96.1146304676%);
 }
 .btn-primary:active:not(:disabled), .btn-connect:active:not(:disabled), .btn-scan:active:not(:disabled) {
-  background: #0c82df;
-  border-color: #0c82df;
+  background: rgb(4.730015083%, 50.8476621418%, 87.5052790347%);
+  border-color: rgb(4.730015083%, 50.8476621418%, 87.5052790347%);
 }
 
 .btn-secondary {
@@ -102,12 +102,12 @@
   color: #ffffff;
 }
 .btn-danger-filled:hover:not(:disabled) {
-  background: #f6675d;
-  border-color: #f6675d;
+  background: rgb(96.516463189%, 40.4631890492%, 36.346281909%);
+  border-color: rgb(96.516463189%, 40.4631890492%, 36.346281909%);
 }
 .btn-danger-filled:active:not(:disabled) {
-  background: #f32c1e;
-  border-color: #f32c1e;
+  background: rgb(95.1674065853%, 17.4065852756%, 11.6953385128%);
+  border-color: rgb(95.1674065853%, 17.4065852756%, 11.6953385128%);
 }
 
 .btn-success {
@@ -116,12 +116,12 @@
   color: #121212;
 }
 .btn-success:hover:not(:disabled) {
-  background: #67bd6a;
-  border-color: #67bd6a;
+  background: rgb(40.3405983908%, 74.0907741583%, 41.7042418561%);
+  border-color: rgb(40.3405983908%, 74.0907741583%, 41.7042418561%);
 }
 .btn-success:active:not(:disabled) {
-  background: #449d48;
-  border-color: #449d48;
+  background: rgb(26.7760331224%, 61.6553394266%, 28.1852980236%);
+  border-color: rgb(26.7760331224%, 61.6553394266%, 28.1852980236%);
 }
 
 .btn-warning {
@@ -130,12 +130,12 @@
   color: #121212;
 }
 .btn-warning:hover:not(:disabled) {
-  background: #ffa829;
-  border-color: #ffa829;
+  background: rgb(100%, 66.0705882353%, 16%);
+  border-color: rgb(100%, 66.0705882353%, 16%);
 }
 .btn-warning:active:not(:disabled) {
-  background: #e68900;
-  border-color: #e68900;
+  background: rgb(90%, 53.6470588235%, 0%);
+  border-color: rgb(90%, 53.6470588235%, 0%);
 }
 
 .btn-icon {
@@ -330,16 +330,20 @@ html .app main {
   transition: background 0.2s ease;
 }
 *::-webkit-scrollbar-thumb:hover {
-  background: #464646;
+  background: rgb(27.2549019608%, 27.2549019608%, 27.2549019608%);
 }
 *::-webkit-scrollbar-thumb:active {
-  background: #525252;
+  background: rgb(32.2549019608%, 32.2549019608%, 32.2549019608%);
 }
 
 *::-webkit-scrollbar-corner {
   background: #121212;
 }
 
+@font-face {
+  font-family: Anton;
+  src: url("../fonts/anton/anton.woff2") format("woff2");
+}
 @keyframes pulse {
   0%, 100% {
     opacity: 0.4;
@@ -655,7 +659,8 @@ html .app main {
   letter-spacing: 4px;
   color: #e0e0e0;
   user-select: none;
-  font-family: fantasy;
+  font-family: Impact, Anton, fantasy;
+  line-height: 1.25;
   height: 57px;
 }
 .treadmill-interaction .treadmill-controls .treadmill-controls-group img {
@@ -762,7 +767,7 @@ html .app main {
   width: 100%;
 }
 .treadmill-interaction .treadmill-controls .treadmill-control-adjuster-container .treadmill-control-adjuster-indicator .treadmill-control-adjuster-indicator-led .led .led-indicator {
-  color: #1e441f;
+  color: rgb(11.6365908913%, 26.7947816577%, 12.2490430435%);
   text-shadow: 0 0 0 transparent, 0 0 0 transparent;
   transition: color 0.3s ease, text-shadow 0.3s ease;
 }
@@ -778,7 +783,7 @@ html .app main {
   color: #e0e0e0;
 }
 .treadmill-interaction .treadmill-controls .treadmill-control-adjuster-container .treadmill-control-adjuster-indicator .treadmill-control-adjuster-indicator-led .led.led-disabled .led-indicator {
-  color: #590b05;
+  color: rgb(34.9500554939%, 4.1731409545%, 1.9126896041%);
 }
 .treadmill-interaction .treadmill-controls .treadmill-control-adjuster-container .treadmill-control-adjuster-indicator .treadmill-control-adjuster-indicator-led .led.led-disabled.active .led-indicator {
   color: #f44336;
@@ -854,7 +859,7 @@ html .app main {
   transition: color 0.3s ease;
 }
 .treadmill-interaction .treadmill-controls .treadmill-control-adjuster-container .treadmill-control-adjuster.walking .led .led-indicator {
-  background: #0e210f;
+  background: rgb(5.5808139989%, 12.8505585501%, 5.8745410515%);
   width: 8px;
   height: 24px;
   border-radius: 4px;
@@ -975,23 +980,19 @@ html .app main {
 .treadmill-interaction .treadmill-utility-bar .icon:disabled {
   cursor: default;
 }
-.treadmill-interaction .treadmill-utility-bar .icon.scanning {
-  animation: pulse 1.5s ease-in-out infinite;
-}
-.treadmill-interaction .treadmill-utility-bar .icon.error {
-  color: #f44336 !important;
-  text-shadow: 0 0 0 #f44336, 0 0 4px #f44336;
-}
 .treadmill-interaction .treadmill-utility-bar .icon#bt {
-  color: #004a99;
+  color: rgb(0%, 28.9411764706%, 60%);
 }
 .treadmill-interaction .treadmill-utility-bar .icon#bt.active {
   color: #007bff;
   text-shadow: 0 0 0px #007bff, 0 0 4px #007bff;
 }
-.treadmill-interaction .treadmill-utility-bar .icon#bt.active {
-  color: #007bff;
-  text-shadow: 0 0 0 #007bff, 0 0 4px #007bff;
+.treadmill-interaction .treadmill-utility-bar .icon#bt.scanning {
+  animation: pulse 1.5s ease-in-out infinite;
+}
+.treadmill-interaction .treadmill-utility-bar .icon#bt.error {
+  color: #f44336 !important;
+  text-shadow: 0 0 0 #f44336, 0 0 4px #f44336;
 }
 .treadmill-interaction .treadmill-utility-bar .icon#vr {
   color: #cccccc;
@@ -1000,20 +1001,26 @@ html .app main {
   color: #fff;
   text-shadow: 0 0 0px #fff, 0 0 4px #fff;
 }
-.treadmill-interaction .treadmill-utility-bar .icon#vr.active {
-  color: #fff;
-  text-shadow: 0 0 0 #fff, 0 0 4px #fff;
+.treadmill-interaction .treadmill-utility-bar .icon#vr.scanning {
+  animation: pulse 1.5s ease-in-out infinite;
+}
+.treadmill-interaction .treadmill-utility-bar .icon#vr.error {
+  color: #f44336 !important;
+  text-shadow: 0 0 0 #f44336, 0 0 4px #f44336;
 }
 .treadmill-interaction .treadmill-utility-bar .icon#osc {
-  color: #145523;
+  color: rgb(7.9568059108%, 33.2196646775%, 13.7254901961%);
 }
 .treadmill-interaction .treadmill-utility-bar .icon#osc.active {
   color: #28a745;
   text-shadow: 0 0 0px #28a745, 0 0 4px #28a745;
 }
-.treadmill-interaction .treadmill-utility-bar .icon#osc.active {
-  color: #28a745;
-  text-shadow: 0 0 0 #28a745, 0 0 4px #28a745;
+.treadmill-interaction .treadmill-utility-bar .icon#osc.scanning {
+  animation: pulse 1.5s ease-in-out infinite;
+}
+.treadmill-interaction .treadmill-utility-bar .icon#osc.error {
+  color: #f44336 !important;
+  text-shadow: 0 0 0 #f44336, 0 0 4px #f44336;
 }
 .treadmill-interaction .treadmill-utility-bar .icon i {
   font-size: 18px;
@@ -1561,6 +1568,8 @@ html .app main {
   --settings-line: #2a2a2a;
   --settings-line-strong: #3a3a3a;
   --settings-text: #e8e8e8;
+  --settings-subhead: #cfcfcf;
+  --settings-body: #b5b5b5;
   --settings-muted: #9e9e9e;
   --settings-faint: #767676;
   --settings-accent: #2196f3;
@@ -1574,7 +1583,7 @@ html .app main {
   width: min(700px, 100vw - 16px);
   height: min(760px, 100vh - 16px);
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr);
   overflow: hidden;
   font: 14px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
   color: var(--settings-text);
@@ -1602,9 +1611,11 @@ html .app main {
 .settings-window .settings-body {
   display: grid;
   grid-template-columns: 156px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
   min-height: 0;
 }
 .settings-window .settings-menu {
+  grid-row: 1/-1;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -1672,6 +1683,7 @@ html .app main {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  min-height: 55px;
   margin: auto -8px -12px;
   padding: 12px 20px;
   border-top: 1px solid var(--settings-line);
@@ -1793,7 +1805,7 @@ html .app main {
 }
 .settings-window .field > label {
   font-size: 12.5px;
-  color: #cfcfcf;
+  color: var(--settings-subhead);
   font-weight: 500;
 }
 .settings-window .pair {
@@ -2207,6 +2219,256 @@ html .app main {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.settings-window .diag-card {
+  margin-top: 8px;
+  background: var(--settings-group);
+  border-radius: 8px;
+}
+.settings-window .diagnostics-head + .diag-card {
+  margin-top: 12px;
+}
+.settings-window .diag-card.always-open {
+  margin-top: 16px;
+}
+.settings-window .diag-card.always-open .diag-detail {
+  padding-bottom: 14px;
+}
+.settings-window .diag-sum {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+}
+.settings-window .diag-sum .lab {
+  flex: 1;
+  min-width: 0;
+}
+.settings-window .diag-sum small {
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.settings-window .diag-sum .device-icon {
+  font-size: 17px;
+}
+.settings-window .diag-toggle {
+  all: unset;
+  flex: none;
+  width: 12px;
+  color: var(--settings-faint);
+  font-size: 10px;
+  text-align: center;
+  cursor: pointer;
+}
+.settings-window .diag-toggle::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 8px;
+}
+.settings-window .diag-toggle:focus-visible::after {
+  box-shadow: var(--settings-focus);
+}
+.settings-window .diag-actions {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+.settings-window .send-slot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.settings-window .send-btn {
+  min-width: 100px;
+}
+@media (max-width: 680px) {
+  .settings-window .diag-card.always-open .diag-sum {
+    flex-wrap: wrap;
+    row-gap: 10px;
+  }
+  .settings-window .diag-card.always-open .diag-actions {
+    flex-basis: 100%;
+    justify-content: flex-end;
+  }
+}
+.settings-window .diag-icon.bt {
+  color: rgb(0%, 28.9411764706%, 60%);
+}
+.settings-window .diag-icon.bt.active {
+  color: #007bff;
+  text-shadow: 0 0 0px #007bff, 0 0 4px #007bff;
+}
+.settings-window .diag-icon.bt.scanning {
+  animation: pulse 1.5s ease-in-out infinite;
+}
+.settings-window .diag-icon.bt.error {
+  color: #f44336 !important;
+  text-shadow: 0 0 0 #f44336, 0 0 4px #f44336;
+}
+.settings-window .diag-icon.osc {
+  color: rgb(7.9568059108%, 33.2196646775%, 13.7254901961%);
+}
+.settings-window .diag-icon.osc.active {
+  color: #28a745;
+  text-shadow: 0 0 0px #28a745, 0 0 4px #28a745;
+}
+.settings-window .diag-icon.osc.scanning {
+  animation: pulse 1.5s ease-in-out infinite;
+}
+.settings-window .diag-icon.osc.error {
+  color: #f44336 !important;
+  text-shadow: 0 0 0 #f44336, 0 0 4px #f44336;
+}
+.settings-window .diag-icon.vr {
+  color: #cccccc;
+}
+.settings-window .diag-icon.vr.active {
+  color: #fff;
+  text-shadow: 0 0 0px #fff, 0 0 4px #fff;
+}
+.settings-window .diag-icon.vr.scanning {
+  animation: pulse 1.5s ease-in-out infinite;
+}
+.settings-window .diag-icon.vr.error {
+  color: #f44336 !important;
+  text-shadow: 0 0 0 #f44336, 0 0 4px #f44336;
+}
+.settings-window .diag-icon.send {
+  color: rgb(3.4992458522%, 37.616892911%, 64.7360482655%);
+}
+.settings-window .diag-icon.send.active {
+  color: #2196f3;
+  text-shadow: 0 0 0px #2196f3, 0 0 4px #2196f3;
+}
+.settings-window .diag-icon.send.scanning {
+  animation: pulse 1.5s ease-in-out infinite;
+}
+.settings-window .diag-icon.send.error {
+  color: #f44336 !important;
+  text-shadow: 0 0 0 #f44336, 0 0 4px #f44336;
+}
+.settings-window .diag-icon.walk {
+  color: rgb(17.6923677838%, 40.7390047653%, 18.6235450355%);
+}
+.settings-window .diag-icon.walk.active {
+  color: #4caf50;
+  text-shadow: 0 0 0px #4caf50, 0 0 4px #4caf50;
+}
+.settings-window .diag-icon.walk.disabled-mode {
+  color: #f44336;
+  text-shadow: 0 0 0 #f44336, 0 0 4px #f44336;
+}
+.settings-window .diag-detail {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  column-gap: 24px;
+  padding: 4px 14px 12px 62px;
+  border-top: 1px solid var(--settings-line);
+}
+.settings-window .diag-list-title {
+  margin: 12px 0 6px;
+  color: var(--settings-subhead);
+  font-size: 13px;
+  font-weight: 600;
+}
+.settings-window .diag-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.settings-window .diag-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 2px 0;
+  color: var(--settings-muted);
+  font-size: 13px;
+  line-height: 1.35;
+}
+.settings-window .diag-list i {
+  flex: none;
+  width: 16px;
+  color: var(--settings-faint);
+  font-size: 12px;
+  line-height: 17.5px;
+  text-align: center;
+}
+.settings-window .diag-note {
+  grid-column: 1/-1;
+  margin: 12px 0 4px;
+  color: var(--settings-body);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.settings-window .diagnostics-code {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-width: 100px;
+  height: 34px;
+  padding: 0 12px;
+  color: #fff;
+  font: 600 16px ui-monospace, Consolas, monospace;
+  background: var(--settings-bg);
+  border: 1px solid var(--settings-line-strong);
+  border-radius: 6px;
+  box-sizing: border-box;
+  cursor: pointer;
+  transition: border-color 0.25s, background-color 0.25s;
+}
+.settings-window .diagnostics-code span {
+  letter-spacing: 1.5px;
+  margin-right: -1.5px;
+}
+.settings-window .diagnostics-code i {
+  width: 14px;
+  color: var(--settings-muted);
+  font-size: 13px;
+  text-align: center;
+  transition: color 0.15s;
+}
+.settings-window .diagnostics-code:hover {
+  border-color: var(--settings-faint);
+}
+.settings-window .diagnostics-code:hover i {
+  color: var(--settings-subhead);
+}
+.settings-window .diagnostics-code:focus-visible {
+  outline: none;
+  box-shadow: var(--settings-focus);
+}
+.settings-window .diagnostics-code.copied {
+  border-color: var(--settings-ok);
+  background: color-mix(in srgb, var(--settings-ok) 16%, var(--settings-bg));
+}
+.settings-window .diagnostics-code.copied i {
+  color: var(--settings-ok);
+  animation: copyPop 0.35s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+@keyframes copyPop {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .settings-window .diagnostics-code.copied i {
+    animation: none;
+  }
+}
 .settings-window dl {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, auto);
@@ -2357,6 +2619,7 @@ html .app main {
   box-shadow: var(--settings-focus);
 }
 .settings-window .settings-foot {
+  grid-column: 2;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -2410,6 +2673,13 @@ html .app main {
   }
   .settings-window .about-id .settings-btn {
     grid-column: 1/-1;
+  }
+  .settings-window .diag-detail {
+    grid-template-columns: minmax(0, 1fr);
+    padding-left: 14px;
+  }
+  .settings-window .diag-card.always-open .diag-detail {
+    padding-left: 62px;
   }
 }
 @media (max-width: 400px) {
@@ -2752,12 +3022,14 @@ html .app main {
 }
 
 #update.active {
-  color: #0960a5;
-  animation: updatePulse 2s ease-in-out infinite;
+  color: rgb(3.4992458522%, 37.616892911%, 64.7360482655%);
 }
 #update.active.active {
   color: #2196f3;
   text-shadow: 0 0 0 #2196f3, 0 0 6px #2196f3;
+}
+#update.active {
+  animation: updatePulse 2s ease-in-out infinite;
 }
 
 @keyframes updatePulse {

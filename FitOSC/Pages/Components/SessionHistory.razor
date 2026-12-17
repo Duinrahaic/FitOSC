@@ -14,7 +14,7 @@
 }
 
 @* Takes the live readout's place while the belt is idle, showing the selected session *@
-<div class="treadmill-display-history @(Visible ? "visible" : "")" style="--slot: @((int)_stat)">
+<div @ref="_row" class="treadmill-display-history @(Visible ? "visible" : "")" style="--slot: @((int)_stat)">
     @foreach (var stat in Enum.GetValues<HistoryStat>())
     {
         <button type="button" class="treadmill-info-box-item @(stat == _stat ? "active" : "")"
@@ -35,16 +35,14 @@
 
     private const int SessionWindow = 10;
 
-    // The stats take turns on the columns; hovering the display holds the current one
-    private static readonly TimeSpan RotateInterval = TimeSpan.FromSeconds(10);
-
     private List<TreadmillSession> _sessions = new(); // visible window, oldest first
     private Guid? _selectedId; // null = the latest session
     private HistoryStat _stat = HistoryStat.Distance;
     private bool _idle; // connected, belt stopped, not running or paused, and walking off
-    private bool _hovered;
+    private bool _historyShown;
+    private int _rotationVersion;
     private MeasurementType _units;
-    private Timer? _rotateTimer;
+    private ElementReference _row;
     private DotNetObjectReference<SessionHistory>? _callbacks;
 
     private bool Visible => _sessions.Count > 0 && _idle;
@@ -60,7 +58,6 @@
 
         AppStateService.AppStateUpdated += HandleAppStateUpdated;
         HistoryService.SessionHistoryUpdated += HandleSessionHistoryUpdated;
-        _rotateTimer = new Timer(_ => InvokeAsync(Rotate), null, RotateInterval, RotateInterval);
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -68,11 +65,16 @@
         if (firstRender)
         {
             _callbacks = DotNetObjectReference.Create(this);
-            await JS.InvokeVoidAsync("TreadmillDisplay.setHistoryCallbacks", _callbacks);
+            await JS.InvokeVoidAsync("TreadmillDisplay.setHistoryCallbacks", _callbacks, _row);
         }
 
+        var visible = Visible;
+        if (!visible && !_historyShown) return;
+        if (visible != _historyShown) _rotationVersion++;
+        _historyShown = visible;
         var selected = Selected();
-        await JS.InvokeVoidAsync("TreadmillDisplay.setHistory", Columns(_sessions), selected is null ? -1 : _sessions.IndexOf(selected), Visible);
+        await JS.InvokeVoidAsync("TreadmillDisplay.setHistory", Columns(_sessions),
+            selected is null ? -1 : _sessions.IndexOf(selected), _historyShown, _rotationVersion);
     }
 
     private List<HistoryColumn> Columns(List<TreadmillSession> window)
@@ -98,23 +100,17 @@
         }
     });
 
-    [JSInvokable]
-    public Task SetHovered(bool hovered) => InvokeAsync(() =>
-    {
-        _hovered = hovered;
-        if (!hovered)
-            RestartRotation();
-    });
-
     private void PickStat(HistoryStat stat)
     {
         _stat = stat;
-        RestartRotation();
+        _rotationVersion++;
     }
 
-    private void Rotate()
+    [JSInvokable]
+    public Task Rotate(int rotationVersion) => InvokeAsync(() =>
     {
-        if (!Visible || _hovered)
+        // A rotation can already be in flight when the user picks a stat.
+        if (!Visible || rotationVersion != _rotationVersion)
             return;
 
         // Skip stats no session in the row has, like heart rate without a monitor
@@ -127,9 +123,7 @@
 
         _stat = next;
         StateHasChanged();
-    }
-
-    private void RestartRotation() => _rotateTimer?.Change(RotateInterval, RotateInterval);
+    });
 
     private bool IsCharted(HistoryStat stat) => _sessions.Any(s => StatValue(stat, s) > 0);
 
@@ -193,7 +187,6 @@
         {
             // Each showing starts on the latest session
             _selectedId = null;
-            RestartRotation();
         }
         _idle = idle;
         _units = data.UserMeasurementType;
@@ -221,7 +214,6 @@
 
     public async ValueTask DisposeAsync()
     {
-        _rotateTimer?.Dispose();
         AppStateService.AppStateUpdated -= HandleAppStateUpdated;
         HistoryService.SessionHistoryUpdated -= HandleSessionHistoryUpdated;
 

@@ -38,12 +38,10 @@ public abstract class SerialTreadmillService(ILogger logger, AppStateService app
     private int _writes;
     private int _failedWrites;
 
-    // For a driver that asks for it, a tester's log shows the conversation with the treadmill: the opening exchange in
-    // full, then every frame sent that differs from the one before it, so a start or a speed change is logged while
-    // repeated polls are not. A reply can span several notifications, so what arrives after the opening is the driver's
-    // to log. The file only receives Information and up.
-    private const int OpeningFrames = 12;
-    private readonly FrameTrace _sentTrace = new();
+    // The link can stay up while no command reaches the treadmill. Each failed write has already been retried by the client.
+    private const int FailedWritesBeforeLost = 3;
+    private int _failedWritesInARow;
+    private volatile bool _connected;
 
     /// <summary>Channels to try in order; the first one the device exposes is used.</summary>
     protected abstract IReadOnlyList<SerialChannel> Channels { get; }
@@ -73,9 +71,6 @@ public abstract class SerialTreadmillService(ILogger logger, AppStateService app
     /// <summary>Whether the protocol handshake has finished; connecting waits for it.</summary>
     protected virtual bool IsReady => true;
 
-    /// <summary>Whether the conversation with the treadmill is traced in the log; off unless a driver turns it on.</summary>
-    protected virtual bool TracesFrames => false;
-
     private static readonly TimeSpan ReadyCheckInterval = TimeSpan.FromMilliseconds(100);
 
     /// <summary>Cancelled when the connection ends; delayed work must observe it so it cannot leak into the next session.</summary>
@@ -104,8 +99,8 @@ public abstract class SerialTreadmillService(ILogger logger, AppStateService app
             _channel = channel;
             _notifications = 0;
             _writes = 0;
-            _sentTrace.Reset();
             _failedWrites = 0;
+            _failedWritesInARow = 0;
             _sessionAge.Restart();
             Logger.LogInformation("Serial channel {Service} ready; polling every {Interval} ms", channel.Service,
                 PollInterval.TotalMilliseconds);
@@ -116,8 +111,16 @@ public abstract class SerialTreadmillService(ILogger logger, AppStateService app
             _polling = RunPollingAsync(_sessionToken);
 
             // Polling retries the handshake; the caller's timeout bounds the wait.
-            while (!IsReady)
+            while (!IsReady && Volatile.Read(ref _failedWritesInARow) < FailedWritesBeforeLost)
                 await Task.Delay(ReadyCheckInterval, cancellationToken);
+
+            if (!IsReady || (_writes > 0 && _failedWrites == _writes))
+            {
+                Logger.LogError("{Device} did not accept commands while connecting", deviceName);
+                return false;
+            }
+
+            _connected = true;
             return true;
         }
 
@@ -130,6 +133,7 @@ public abstract class SerialTreadmillService(ILogger logger, AppStateService app
     /// </summary>
     public override async Task DisconnectAsync()
     {
+        _connected = false;
         if (_sessionAge.IsRunning)
         {
             Logger.LogInformation(
@@ -168,7 +172,7 @@ public abstract class SerialTreadmillService(ILogger logger, AppStateService app
 
     /// <summary>
     /// Writes a frame to the session's write characteristic; returns whether it reached the device. Ending the session
-    /// cancels it.
+    /// cancels it. Several failures in a row end the session, so a treadmill that can't be stopped isn't shown as connected.
     /// </summary>
     protected async Task<bool> WriteAsync(byte[] frame)
     {
@@ -176,17 +180,23 @@ public abstract class SerialTreadmillService(ILogger logger, AppStateService app
         if (channel == null)
             return false;
 
-        var write = Interlocked.Increment(ref _writes);
-        if (TracesFrames && _sentTrace.ShouldLog(write, frame))
-            Logger.LogInformation("Sent #{Index} {Frame}", write, Convert.ToHexString(frame));
+        Interlocked.Increment(ref _writes);
         if (await Client.WriteAsync(channel.Write, frame, cancellationToken: _sessionToken))
+        {
+            Interlocked.Exchange(ref _failedWritesInARow, 0);
             return true;
+        }
 
         if (!_sessionToken.IsCancellationRequested)
         {
             Interlocked.Increment(ref _failedWrites);
             Logger.LogWarning("Write {Frame} failed {Age:F1} s into the session (link up: {Connected})",
                 Convert.ToHexString(frame), _sessionAge.Elapsed.TotalSeconds, Client.IsConnected);
+
+            // A dropped link is reported by the client, with its cause.
+            var failures = Interlocked.Increment(ref _failedWritesInARow);
+            if (failures >= FailedWritesBeforeLost && _connected && Client.IsConnected)
+                RaiseConnectionLost($"{failures} writes in a row failed with the Bluetooth link up");
         }
         return false;
     }
@@ -200,8 +210,6 @@ public abstract class SerialTreadmillService(ILogger logger, AppStateService app
         var count = Interlocked.Increment(ref _notifications);
         var gap = count == 1 ? 0 : SecondsSinceLastNotification();
         Interlocked.Exchange(ref _lastNotificationAt, Environment.TickCount64);
-        if (TracesFrames && count <= OpeningFrames)
-            Logger.LogInformation("Received #{Index} {Data}", count, Convert.ToHexString(data));
         if (count == 1)
             Logger.LogInformation("First notification {Age:F1} s into the session", _sessionAge.Elapsed.TotalSeconds);
         else if (gap >= NotificationGapWarning.TotalSeconds)
@@ -264,39 +272,4 @@ public abstract class SerialTreadmillService(ILogger logger, AppStateService app
     }
 
     protected static decimal PaceFromSpeed(decimal kph) => kph > 0 ? 3600m / kph : 0;
-
-    /// <summary>
-    /// Experimental: Evaluating driver
-    /// </summary>
-    private sealed class FrameTrace
-    {
-        private const int MaxLoggedPerSession = 150;
-
-        private readonly object _gate = new();
-        private byte[]? _last;
-        private int _logged;
-
-        /// <summary>Whether frame number <paramref name="index"/> of the session should be logged.</summary>
-        public bool ShouldLog(long index, byte[] frame)
-        {
-            lock (_gate)
-            {
-                var changed = _last == null || !_last.AsSpan().SequenceEqual(frame);
-                _last = frame;
-                if (index > OpeningFrames && (!changed || _logged >= MaxLoggedPerSession))
-                    return false;
-                _logged++;
-                return true;
-            }
-        }
-
-        public void Reset()
-        {
-            lock (_gate)
-            {
-                _last = null;
-                _logged = 0;
-            }
-        }
-    }
 }
