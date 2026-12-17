@@ -31,6 +31,9 @@ public sealed class LinuxBluetoothClient(ILogger<LinuxBluetoothClient> logger) :
     // Closing the app waits 3 s for the treadmill to be released.
     private static readonly TimeSpan DisconnectTimeout = TimeSpan.FromSeconds(2);
 
+    // BlueZ's reason for a link that ended because the device no longer has the key from an earlier pairing.
+    private const string KeyRejectedReason = "org.bluez.Reason.Authentication";
+
     private const int WriteAttempts = 3;
     private static readonly TimeSpan WriteRetryDelay = TimeSpan.FromMilliseconds(100);
 
@@ -245,7 +248,11 @@ public sealed class LinuxBluetoothClient(ILogger<LinuxBluetoothClient> logger) :
         _link = link;
 
         // Watched before connecting, so nothing that happens from then on is missed.
-        await bluez.CallServiceAsync(proxy.WatchDisconnectedAsync(ended => link.DisconnectReason = ended.message), cancellationToken);
+        await bluez.CallServiceAsync(proxy.WatchDisconnectedAsync(ended =>
+        {
+            link.KeyRejected = ended.reason == KeyRejectedReason;
+            link.DisconnectReason = ended.message;
+        }), cancellationToken);
         await bluez.CallServiceAsync(proxy.WatchPropertiesAsync(changes => OnDeviceChanged(link, changes)), cancellationToken);
         await bluez.CallServiceAsync(bluez.Proxy<IObjectManager>("/").WatchInterfacesRemovedAsync(removed =>
         {
@@ -254,6 +261,7 @@ public sealed class LinuxBluetoothClient(ILogger<LinuxBluetoothClient> logger) :
         }), cancellationToken);
         await bluez.WatchServiceAsync(() => Drop(link, "the Bluetooth service stopped"), cancellationToken);
 
+        logger.LogInformation("Connecting to {Name} ({Pairing})", link.Name, device.Paired ? "paired" : "not paired");
         try
         {
             // Not limited here: BlueZ gives up on a device that does not answer, and the caller has its own limit.
@@ -267,7 +275,17 @@ public sealed class LinuxBluetoothClient(ILogger<LinuxBluetoothClient> logger) :
         var objects = await bluez.GetObjectsAsync(cancellationToken);
         if (objects.Device(device.Path)?.ServicesResolved != true)
         {
-            await link.ServicesResolved.WaitAsync(cancellationToken);
+            try
+            {
+                await link.ServicesResolved.WaitAsync(cancellationToken);
+            }
+            catch (IOException) when (device.Paired && link.KeyRejected)
+            {
+                // BlueZ encrypts every link to a paired device, so it fails the same way until the pairing is forgotten.
+                logger.LogWarning("{Name} rejected its saved pairing; removing it so the next attempt starts without one", link.Name);
+                await bluez.CallServiceAsync(bluez.Proxy<IAdapter>(objects.PoweredAdapter()).RemoveDeviceAsync(device.Path), cancellationToken);
+                throw;
+            }
             objects = await bluez.GetObjectsAsync(cancellationToken);
         }
 
@@ -610,6 +628,7 @@ public sealed class LinuxBluetoothClient(ILogger<LinuxBluetoothClient> logger) :
         public string Name => name;
         public IDevice Device => device;
         public string? DisconnectReason { get; set; }
+        public bool KeyRejected { get; set; }
         public ConcurrentDictionary<Guid, BlueZCharacteristic> Characteristics { get; } = new();
         public ConcurrentDictionary<Guid, Action<byte[]>> Subscriptions { get; } = new();
         public ConcurrentDictionary<Guid, bool> Watched { get; } = new();
