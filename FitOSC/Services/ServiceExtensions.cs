@@ -2,17 +2,18 @@
 using FitOSC.Services;
 using FitOSC.Services.Configuration;
 using FitOSC.Services.Debug;
+using FitOSC.Services.Diagnostics;
 using FitOSC.Services.History;
 using FitOSC.Services.Logger;
 using FitOSC.Services.OSC;
 using FitOSC.Services.State;
+using FitOSC.Services.SteamVRDriver;
 using FitOSC.Services.Treadmill;
 using FitOSC.Services.Midi;
 using FitOSC.Services.Pulsoid;
 using FitOSC.Services.VRChat;
 using FitOSC.Services.WebSocket;
 using FitOSC.Utilities.BLE;
-using Microsoft.Web.WebView2.Core;
 using Serilog;
 using Valve.VR;
 
@@ -20,18 +21,18 @@ namespace FitOSC.Services;
 
 public static class ServiceExtensions
 {
-    private static readonly WebViewSink SinkInstance = new WebViewSink();
-    private static int _sinkAttached = 0; // 0 = false, 1 = true (for Interlocked operations)
     public static IServiceCollection RegisterServices(this IServiceCollection services)
     {
         services.AddSingleton<ConfigurationService>();
-        services.AddSingleton<WindowsBluetoothClient>(sp =>
-            new WindowsBluetoothClient(sp.GetRequiredService<ILogger<WindowsBluetoothClient>>()));
+        services.AddSingleton<DateTimeFormatService>();
+        services.AddSingleton<BluetoothClientFactory>();
         services.AddSingleton<TreadmillManager>();
-        services.AddSingleton<IOscService,OscService>();
+        services.AddSingleton<IOscService, OscService>();
         services.AddSingleton<AppStateService>();
 
         // Register OpenVRService as both singleton (for injection) and hosted service (for auto-start)
+        services.AddSingleton<SteamVRDriverService>();
+        services.AddHostedService(sp => sp.GetRequiredService<SteamVRDriverService>());
         services.AddSingleton<OpenVRService>();
         services.AddHostedService(sp => sp.GetRequiredService<OpenVRService>());
 
@@ -44,8 +45,11 @@ public static class ServiceExtensions
         services.AddHostedService(sp => sp.GetRequiredService<VRChatParameterHandlerService>());
 
         services.AddSingleton<DebugConsoleService>();
-        services.AddSingleton<HistoryService>();
         services.AddSingleton<OnboardingService>();
+
+        // Register HistoryService as both singleton (for injection) and hosted service (for auto-start)
+        services.AddSingleton<HistoryService>();
+        services.AddHostedService(sp => sp.GetRequiredService<HistoryService>());
 
         // Register WebSocketService for telemetry broadcasting
         services.AddSingleton<WebSocketService>();
@@ -55,37 +59,44 @@ public static class ServiceExtensions
         services.AddSingleton<PulsoidService>();
         services.AddHostedService(sp => sp.GetRequiredService<PulsoidService>());
 
-        // Register MidiService for MIDI input/output
+        // Register MidiService for telemetry output
         services.AddSingleton<MidiService>();
         services.AddHostedService(sp => sp.GetRequiredService<MidiService>());
 
-        // Register UpdateCheckService for GitHub update checking
-        services.AddSingleton<UpdateCheckService>();
-        services.AddHostedService(sp => sp.GetRequiredService<UpdateCheckService>());
+        // Checks for, downloads and installs app updates
+        services.AddSingleton<UpdateService>();
+        services.AddHostedService(sp => sp.GetRequiredService<UpdateService>());
+
+        // Sends a scrubbed diagnostics bundle to the developer and returns its pickup code
+        services.AddSingleton<DiagnosticsService>();
 
         return services;
     }
-    
+
     public static ILoggingBuilder RegisterLogger(this ILoggingBuilder builder)
     {
+        var console = new WebViewSink();
+        builder.Services.AddSingleton(console);
+        var logConfig = new LoggerConfiguration()
+            .MinimumLevel.Debug()
+            .MinimumLevel.Override("Microsoft", Serilog.Events.LogEventLevel.Information)
+            .Enrich.FromLogContext()
+#if DEBUG
+            .WriteTo.Console()
+#endif
+            .WriteTo.Sink(console)
+            // A daily file a user can send when reporting a problem; the last week is kept.
+            .WriteTo.Async(a => a.File(
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "FitOSC", "logs", "fitosc-.log"),
+                rollingInterval: RollingInterval.Day,
+                retainedFileCountLimit: 7,
+                outputTemplate: "{Timestamp:HH:mm:ss.fff} {Level:u3} [{SourceContext}] {Message:lj}{NewLine}{Exception}"));
+
+        Log.Logger = logConfig.CreateLogger();
         builder
             .ClearProviders()
-            .AddSerilog( new LoggerConfiguration()
-                .MinimumLevel.Debug()
-                .MinimumLevel.Override("Microsoft", Serilog.Events.LogEventLevel.Information)
-                .Enrich.FromLogContext()
-                .WriteTo.Console()
-                .WriteTo.Sink(SinkInstance)
-                .CreateLogger());   
-        return builder; 
+            .AddSerilog(dispose: true);
+        return builder;
     }
- 
-    public static void AttachWebViewConsole(this CoreWebView2 core)
-    {
-        // Thread-safe check-then-act using Interlocked
-        if (Interlocked.CompareExchange(ref _sinkAttached, 1, 0) == 0)
-        {
-            SinkInstance.AttachWebView(core);
-        }
-    }
+
 }

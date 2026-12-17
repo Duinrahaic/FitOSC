@@ -13,46 +13,6 @@ public class ConfigurationService
     private AppConfiguration _config;
     private bool _hasAutoConnected = false;
 
-    /// <summary>
-    /// Gets the path to the configuration file
-    /// </summary>
-    public static string ConfigFilePath
-    {
-        get
-        {
-            var appDataFolder = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-            var fitOscFolder = Path.Combine(appDataFolder, "FitOSC");
-            return Path.Combine(fitOscFolder, "config.json");
-        }
-    }
-
-    /// <summary>
-    /// Reads configuration directly from file without requiring DI.
-    /// Useful for settings needed before services are initialized.
-    /// </summary>
-    public static AppConfiguration ReadConfigurationStatic()
-    {
-        try
-        {
-            var configPath = ConfigFilePath;
-            if (File.Exists(configPath))
-            {
-                var json = File.ReadAllText(configPath);
-                var config = JsonSerializer.Deserialize<AppConfiguration>(json);
-                if (config != null)
-                {
-                    return config;
-                }
-            }
-        }
-        catch
-        {
-            // Silently fall back to defaults
-        }
-
-        return new AppConfiguration();
-    }
-
     public ConfigurationService(ILogger<ConfigurationService> logger)
     {
         _logger = logger;
@@ -65,6 +25,9 @@ public class ConfigurationService
         _configFilePath = Path.Combine(fitOscFolder, "config.json");
         _config = LoadConfiguration();
     }
+
+    /// <summary>The settings file, in FitOSC's folder under AppData.</summary>
+    public string ConfigFilePath => _configFilePath;
 
     /// <summary>
     /// Get the current configuration

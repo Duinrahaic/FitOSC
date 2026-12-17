@@ -1,0 +1,27 @@
+// Signal strength: three rising bars, filled and coloured by level.
+.signal-bars {
+  --signal-color: #81c784;
+
+  display: inline-flex;
+  align-items: flex-end;
+  flex: none;
+  gap: 2px;
+  height: 12px;
+
+  i {
+    display: block;
+    width: 3px;
+    border-radius: 1px;
+    background: #4a4a4a;
+
+    &:nth-child(1) { height: 5px; }
+    &:nth-child(2) { height: 8px; }
+    &:nth-child(3) { height: 12px; }
+  }
+
+  &.good i { background: var(--signal-color); }
+  &.fair { --signal-color: #ffd54f; }
+  &.fair i:nth-child(-n + 2) { background: var(--signal-color); }
+  &.poor { --signal-color: #ff8a80; }
+  &.poor i:nth-child(1) { background: var(--signal-color); }
+}
