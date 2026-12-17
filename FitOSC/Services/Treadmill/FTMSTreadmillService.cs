@@ -65,6 +65,9 @@ public class FTMSTreadmillService(ILogger logger, AppStateService appState, Base
     // The last stop or pause the machine reported, so a stationary belt is not guessed from elapsed time.
     private TreadmillState? _machineState;
 
+    /// <summary>The commands offered for this treadmill. With none, the Control Point is not used.</summary>
+    protected virtual TreadmillCommands Commands => TreadmillCommands.All;
+
     public override async Task<bool> ConnectAsync(string deviceName, CancellationToken cancellationToken)
     {
         if (!await Client.ConnectAsync(FtmsService, deviceName, cancellationToken))
@@ -74,7 +77,8 @@ public class FTMSTreadmillService(ILogger logger, AppStateService appState, Base
         }
 
         // Subscribe to critical characteristics. The Control Point must be indicating before it accepts commands.
-        bool controlPointOk = await Client.SubscribeAsync(ControlPoint, HandleControlPointResponse, cancellationToken);
+        bool controlPointOk = Commands == TreadmillCommands.None ||
+            await Client.SubscribeAsync(ControlPoint, HandleControlPointResponse, cancellationToken);
         bool treadmillDataOk = await Client.SubscribeAsync(TreadmillData, HandleTelemetryData, cancellationToken);
 
         if (!controlPointOk || !treadmillDataOk)
@@ -120,6 +124,9 @@ public class FTMSTreadmillService(ILogger logger, AppStateService appState, Base
     /// </summary>
     private async Task<byte?> RunControlPointAsync(byte[] payload)
     {
+        if (Commands == TreadmillCommands.None)
+            return null;
+
         var closing = _closing.Token;
         try
         {
@@ -286,7 +293,7 @@ public class FTMSTreadmillService(ILogger logger, AppStateService appState, Base
             MinIncline = incline?.Min ?? 0,
             MaxIncline = incline?.Max ?? 0,
             InclineIncrement = incline?.Step ?? 0,
-            Commands = TreadmillCommands.All
+            Commands = Commands
         };
         RaiseConfiguration(_configuration);
     }
