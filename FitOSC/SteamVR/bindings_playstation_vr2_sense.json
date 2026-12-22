@@ -1,0 +1,134 @@
+{
+  "name": "FitOSC Default Bindings for PlayStation VR2 Sense Controllers",
+  "controller_type": "playstation_vr2_sense",
+  "category": "steamvr_input",
+  "bindings": {
+    "/actions/fitosc": {
+      "sources": [
+        {
+          "path": "/user/hand/right/input/joystick",
+          "mode": "joystick",
+          "inputs": {
+            "position": {
+              "output": "/actions/fitosc/in/SpeedModifier"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/right/input/joystick",
+          "mode": "button",
+          "inputs": {}
+        },
+        {
+          "path": "/user/hand/left/input/joystick",
+          "mode": "joystick",
+          "inputs": {
+            "position": {
+              "output": "/actions/fitosc/in/ManualMovement"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/left/input/joystick",
+          "mode": "button",
+          "inputs": {}
+        },
+        {
+          "path": "/user/hand/right/input/options",
+          "mode": "complex_button",
+          "inputs": {
+            "long": {
+              "output": "/actions/fitosc/in/RecenterYaw"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/right/input/grip_sensor",
+          "mode": "button",
+          "parameters": {
+            "click_activate_threshold": "0.7",
+            "click_deactivate_threshold": "0.55"
+          },
+          "inputs": {
+            "click": {
+              "output": "/actions/fitosc/in/SpeedStepHold"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/left/input/grip_sensor",
+          "mode": "button",
+          "parameters": {
+            "click_activate_threshold": "0.7",
+            "click_deactivate_threshold": "0.55"
+          },
+          "inputs": {}
+        },
+        {
+          "path": "/user/hand/left/input/triangle",
+          "mode": "button",
+          "inputs": {}
+        },
+        {
+          "path": "/user/hand/left/input/square",
+          "mode": "button",
+          "inputs": {}
+        },
+        {
+          "path": "/user/hand/right/input/circle",
+          "mode": "button",
+          "inputs": {}
+        },
+        {
+          "path": "/user/hand/right/input/cross",
+          "mode": "button",
+          "inputs": {}
+        }
+      ],
+      "chords": [
+        {
+          "output": "/actions/fitosc/in/ToggleWalking",
+          "inputs": [
+            ["/user/hand/right/input/grip_sensor", "click"],
+            ["/user/hand/right/input/joystick", "click"]
+          ]
+        },
+        {
+          "output": "/actions/fitosc/in/TreadmillInclineUp",
+          "inputs": [
+            ["/user/hand/right/input/grip_sensor", "click"],
+            ["/user/hand/right/input/circle", "click"]
+          ]
+        },
+        {
+          "output": "/actions/fitosc/in/TreadmillInclineDown",
+          "inputs": [
+            ["/user/hand/right/input/grip_sensor", "click"],
+            ["/user/hand/right/input/cross", "click"]
+          ]
+        },
+        {
+          "output": "/actions/fitosc/in/TreadmillEnable",
+          "inputs": [
+            ["/user/hand/left/input/grip_sensor", "click"],
+            ["/user/hand/left/input/joystick", "click"]
+          ]
+        },
+        {
+          "output": "/actions/fitosc/in/TreadmillSpeedUp",
+          "inputs": [
+            ["/user/hand/left/input/grip_sensor", "click"],
+            ["/user/hand/left/input/triangle", "click"]
+          ]
+        },
+        {
+          "output": "/actions/fitosc/in/TreadmillSlowDown",
+          "inputs": [
+            ["/user/hand/left/input/grip_sensor", "click"],
+            ["/user/hand/left/input/square", "click"]
+          ]
+        }
+      ]
+    }
+  }
+}

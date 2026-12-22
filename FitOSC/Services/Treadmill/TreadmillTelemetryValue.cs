@@ -5,9 +5,9 @@ namespace FitOSC.Services.Treadmill;
 
 public class TreadmillTelemetryValue
 {
-    
+
     public bool Enabled { get; set; } = false;
-    
+
     /// <summary>
     /// The type of treadmill measurement (e.g. Speed, Distance).
     /// </summary>
@@ -42,18 +42,20 @@ public class TreadmillTelemetryValue
         IsMetric = isMetric;
     }
 
-    /// <summary>
-    /// Return the value in TelemetryProperty units.
-    /// </summary>
-    public TreadmillTelemetryValue AsMetric()
-    {
-        return new TreadmillTelemetryValue(TelemetryProperty, Value, MetricUnit, ImperialUnit, isMetric: true);
-    }
+    public decimal GetMetricValue() => TelemetryProperty == TreadmillTelemetryProperty.TotalDistance
+        ? Value / 1000m // meters → kilometers
+        : Value;
+
+    public TreadmillTelemetryValue AsMetric() =>
+        new(TelemetryProperty, GetMetricValue(), MetricUnit, ImperialUnit, isMetric: true);
 
     /// <summary>
     /// Return the value in Imperial units (converts if applicable).
     /// </summary>
-    public TreadmillTelemetryValue AsImperial()
+    public TreadmillTelemetryValue AsImperial() =>
+        new(TelemetryProperty, GetImperialValue(), MetricUnit, ImperialUnit, isMetric: false);
+
+    public decimal GetImperialValue()
     {
         decimal converted = Value;
 
@@ -64,21 +66,22 @@ public class TreadmillTelemetryValue
                 converted = Value.ConvertKphToMph(); // km/h → mi/h
                 break;
             case TreadmillTelemetryProperty.InstantaneousPace: // sec/km → sec/mile
+            case TreadmillTelemetryProperty.AveragePace:
                 converted = Value.ConvertMphToKph();
                 break;
             case TreadmillTelemetryProperty.TotalDistance:
-                converted = Value * 0.000621371m; // kilometers → miles
+                converted = Value * 0.000621371m; // meters → miles
                 break;
             case TreadmillTelemetryProperty.ElevationGain:
                 converted = Value * 3.28084m;  // meters → feet
                 break;
 
-            // Incline (%), RampAngle (%), Calories, HR, MET, Time, Force, Power, Steps don't change
+            // Incline (%), RampAngle (degrees), Calories, HR, MET, Time, Force, Power, Steps don't change
             default:
                 break;
         }
 
-        return new TreadmillTelemetryValue(TelemetryProperty, Math.Round(converted, 2), MetricUnit, ImperialUnit, isMetric: false);
+        return Math.Round(converted, 2);
     }
 
     public override string ToString()

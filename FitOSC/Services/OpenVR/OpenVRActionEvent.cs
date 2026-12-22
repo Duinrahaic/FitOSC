@@ -53,6 +53,7 @@ public class OpenVRActionEvent
     /// Treadmill control actions.
     /// </summary>
     public bool TreadmillEnablePressed { get; set; } = false;
+    public bool TreadmillPausePressed { get; set; } = false;
     public bool TreadmillSpeedUpPressed { get; set; } = false;
     public bool TreadmillSlowDownPressed { get; set; } = false;
     public bool TreadmillInclineUpPressed { get; set; } = false;
@@ -70,9 +71,21 @@ public class OpenVRActionEvent
     public bool WalkingSpeedDownPressed { get; set; } = false;
 
     /// <summary>
+    /// True on the frame the speed stick was flicked forward/back while the speed step button is held.
+    /// Steps the override preset in Override mode, otherwise the walking trim.
+    /// </summary>
+    public bool SpeedStepUpPressed { get; set; } = false;
+    public bool SpeedStepDownPressed { get; set; } = false;
+
+    /// <summary>
     /// True on the frame when enable override mode button was pressed.
     /// </summary>
     public bool EnableOverridePressed { get; set; } = false;
+
+    /// <summary>
+    /// True on the frame when the swap walking mode button was pressed (Dynamic ↔ Override).
+    /// </summary>
+    public bool SwapWalkingModePressed { get; set; } = false;
 
     /// <summary>
     /// True on the frame when a direct override preset button was pressed.

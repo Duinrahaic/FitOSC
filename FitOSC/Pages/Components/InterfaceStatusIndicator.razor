@@ -1,4 +1,5 @@
 ﻿@using FitOSC.Models
+@using FitOSC.Services.Configuration
 @using FitOSC.Services.State
 @using FitOSC.Services.Treadmill
 @using FitOSC.Services.OSC
@@ -6,41 +7,30 @@
 @implements IDisposable
 @inject AppStateService AppState
 @inject TreadmillManager Treadmill
+@inject ConfigurationService ConfigService
 @inject IOscService OscService
 @inject OpenVRService VRService
 
-<div class="icon @GetActiveClass() @GetScanningClass() @GetErrorClass()" id="@GetId()" @onclick="HandleClick" style="cursor: @(IsClickable ? "pointer" : "default")">
-    <i class="@GetIcon()"></i>
-</div>
+<button class="icon @StateClass(Status)" id="@Key(Interface)" type="button"
+        @onclick="HandleClick" title="@GetTitle()" aria-label="@GetActionLabel()" disabled="@(!IsClickable || Status == ConnectionStatus.Connecting)">
+    <i class="@IconFor(Interface)" aria-hidden="true"></i>
+</button>
 @code {
 
     [Parameter] public required AppInterface Interface { get; set; }
     
-    private Dictionary<AppInterface, ConnectionStatus> _interfaceStatuses = new();
-    private ConnectionStatus Status => _interfaceStatuses.GetValueOrDefault(Interface, ConnectionStatus.Disconnected);
+    private string? _bluetoothDetail;
+    private ConnectionStatus Status { get; set; }
     
     private bool IsActive => Status == ConnectionStatus.Connected;
-    private bool IsScanning => Status == ConnectionStatus.Connecting;
-    private bool IsError => Status == ConnectionStatus.Error;
     private bool IsClickable => Interface == AppInterface.Bluetooth || Interface == AppInterface.OSC || Interface == AppInterface.VR;
-
-    private string GetScanningClass()
-    {
-        return IsScanning ? "scanning" : string.Empty;
-    }
-
-    private string GetErrorClass()
-    {
-        return IsError ? "error" : string.Empty;
-    }
 
     private async Task HandleClick()
     {
         if (Interface == AppInterface.Bluetooth && Status != ConnectionStatus.Connecting)
         {
-            // TODO: Get the last connected device name from settings/storage
-            // For now, we'll just try to reconnect to any FTMS device
-            await Treadmill.ConnectAsync("", TreadmillType.FTMS);
+            var treadmillSettings = ConfigService.GetConfiguration().Treadmill;
+            await Treadmill.ConnectAsync(treadmillSettings.LastDeviceName ?? "", treadmillSettings.TreadmillType);
         }
         else if (Interface == AppInterface.OSC && Status != ConnectionStatus.Connecting)
         {
@@ -61,40 +51,60 @@
         }
     }
 
-    private string GetId()
+    /// <summary>The interface's short name, which picks its color in the status icon styles.</summary>
+    public static string Key(AppInterface appInterface) => appInterface switch
     {
-        return Interface switch
-        {
-            AppInterface.Bluetooth => "bt",
-            AppInterface.VR => "vr",
-            AppInterface.OSC => "osc",
-            _ => "unknown"
-        };
-    }
-    
-    private string GetIcon()
+        AppInterface.Bluetooth => "bt",
+        AppInterface.VR => "vr",
+        AppInterface.OSC => "osc",
+        _ => "unknown"
+    };
+
+    public static string IconFor(AppInterface appInterface) => appInterface switch
     {
-        return Interface switch
-        {
-            AppInterface.Bluetooth => "fa-brands fa-bluetooth",
-            AppInterface.VR => "fa fa-vr-cardboard",
-            AppInterface.OSC => "fa fa-wifi",
-            _ => "fa-solid fa-circle"
-        };
-    }
-    private string GetActiveClass()
+        AppInterface.Bluetooth => "fa-brands fa-bluetooth",
+        AppInterface.VR => "fa fa-vr-cardboard",
+        AppInterface.OSC => "fa fa-wifi",
+        _ => "fa-solid fa-circle"
+    };
+
+    /// <summary>Lit when connected, pulsing while connecting, red on failure, dim otherwise.</summary>
+    public static string StateClass(ConnectionStatus status) => status switch
     {
-        return IsActive ? "active" : string.Empty;
-    }
+        ConnectionStatus.Connected => "active",
+        ConnectionStatus.Connecting => "scanning",
+        ConnectionStatus.Error => "error",
+        _ => string.Empty
+    };
+    private string GetActionLabel() => Interface switch
+    {
+        AppInterface.Bluetooth => $"Connect treadmill ({Status})",
+        AppInterface.VR => IsActive ? "Stop VR monitoring" : "Start VR monitoring",
+        AppInterface.OSC => $"Rediscover OSC ({Status})",
+        _ => Interface.ToString()
+    };
+
+    private string GetTitle() => Interface == AppInterface.Bluetooth
+        ? _bluetoothDetail ?? Status.ToString()
+        : $"{Interface}: {Status}";
+
     
     protected override void OnInitialized()
     {
         AppState.AppStateUpdated += UpdateAppState;
+        var state = AppState.GetCurrentAppStateInfo();
+        Status = state.ConnectionStates[Interface];
+        _bluetoothDetail = state.BluetoothDetail;
     }
 
     private void UpdateAppState(AppStateInfo info)
     {
-        _interfaceStatuses = info.ConnectionStates; 
+        var status = info.ConnectionStates[Interface];
+        if (status == Status && (Interface != AppInterface.Bluetooth || _bluetoothDetail == info.BluetoothDetail))
+            return;
+
+        Status = status;
+        _bluetoothDetail = info.BluetoothDetail;
         InvokeAsync(StateHasChanged);
     }
 

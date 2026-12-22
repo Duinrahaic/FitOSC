@@ -1,254 +1,226 @@
 @using FitOSC.Models
+@using FitOSC.Services
+@using FitOSC.Services.Diagnostics
+@using FitOSC.Services.OSC
 @using FitOSC.Services.State
 @using FitOSC.Services.Treadmill
 @using FitOSC.Services.Configuration
-@using FitOSC.Services.VRChat
 @using FitOSC.Services.OpenVR
+@using FitOSC.Utilities.BLE
 @using Valve.VR
 @inject AppStateService AppStateService
 @inject ConfigurationService ConfigService
-@inject VRChatLocomotionService LocomotionService
 @inject OpenVRService OpenVRService
+@inject FitOSC.Services.SteamVRDriver.SteamVRDriverService SteamVRDriver
+@inject IOscService OscService
+@inject DiagnosticsService DiagnosticsService
+@inject DateTimeFormatService DateTimeFormat
+@inject IJSRuntime JS
 @implements IDisposable
 
-<div class="settings-section">
-    <div class="settings-header">
-        <h3>App State</h3>
-        <SettingInfoButton Href="https://me.duinrahaic.app/fitosc/hardware/treadmills"/>
+<section class="page" aria-labelledby="settings-diagnostics-heading">
+    <div class="diagnostics-head">
+        <h2 id="settings-diagnostics-heading">Diagnostics</h2>
+        <p class="note console"><span>Developer console:</span><span><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>I</kbd></span></p>
     </div>
 
-    <div class="settings-item">
-        <p class="settings-hint">Press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>I</kbd> to access the developer console for logs and debugging.</p>
-    </div>
-
-    <div class="debug-section">
-        <div class="debug-group">
-            <h4>Connection Status</h4>
-            <div class="debug-item">
-                <span class="debug-label">Bluetooth:</span>
-                <span class="debug-value @GetConnectionClass(AppInterface.Bluetooth)">
-                    @GetConnectionStatus(AppInterface.Bluetooth)
-                </span>
-            </div>
-            <div class="debug-item">
-                <span class="debug-label">VR:</span>
-                <span class="debug-value @GetConnectionClass(AppInterface.VR)">
-                    @GetConnectionStatus(AppInterface.VR)
-                </span>
-            </div>
-            <div class="debug-item">
-                <span class="debug-label">OSC:</span>
-                <span class="debug-value @GetConnectionClass(AppInterface.OSC)">
-                    @GetConnectionStatus(AppInterface.OSC)
-                </span>
-            </div>
-        </div>
-
-        <div class="debug-group">
-            <h4>Device Info</h4>
-            <div class="debug-item">
-                <span class="debug-label">Device Name:</span>
-                <span class="debug-value">@(_appState?.DeviceName ?? "None")</span>
-            </div>
-            <div class="debug-item">
-                <span class="debug-label">Selected Driver:</span>
-                <span class="debug-value">@GetSelectedDriver()</span>
-            </div>
-        </div>
-        @if (_appState?.TreadmillTelemetry != null)
-        {
-            <div class="debug-group">
-                <div class="debug-group-header">
-                    <h4>Telemetry Data</h4>
-                    <div class="unit-toggle">
-                        <button class="unit-button @(_isMetric ? "active" : "")" @onclick="() => SetMetric(true)">Metric</button>
-                        <button class="unit-button @(!_isMetric ? "active" : "")" @onclick="() => SetMetric(false)">Imperial</button>
-                    </div>
-                </div>
-                <div class="debug-item">
-                    <span class="debug-label">State:</span>
-                    <span class="debug-value">@(_appState?.TreadmillState.ToString() ?? "Unknown")</span>
-                </div>
-                <div class="debug-item">
-                    <span class="debug-label">Speed:</span>
-                    <span class="debug-value">@(GetTelemetryData(TreadmillTelemetryProperty.InstantaneousSpeed))</span>
-                </div>
-                <div class="debug-item">
-                    <span class="debug-label">Distance:</span>
-                    <span class="debug-value">@(GetTelemetryData(TreadmillTelemetryProperty.TotalDistance))</span>
-                </div>
-                <div class="debug-item">
-                    <span class="debug-label">Calories:</span>
-                    <span class="debug-value">@(GetTelemetryData(TreadmillTelemetryProperty.Calories))</span>
-                </div>
-                <div class="debug-item">
-                    <span class="debug-label">Heart Rate:</span>
-                    <span class="debug-value">@(GetTelemetryData(TreadmillTelemetryProperty.HeartRate))</span>
-                </div>
-                <div class="debug-item">
-                    <span class="debug-label">Incline:</span>
-                    <span class="debug-value">@(GetTelemetryData(TreadmillTelemetryProperty.Incline))</span>
-                </div>
-                <div class="debug-item">
-                    <span class="debug-label">Pace:</span>
-                    <span class="debug-value">@(GetTelemetryData(TreadmillTelemetryProperty.InstantaneousPace))</span>
-                </div>
-            </div>
-        }
-
-        <div class="debug-group">
-            <h4>Walking System</h4>
-            <div class="debug-item">
-                <span class="debug-label">Walking Mode:</span>
-                <span class="debug-value">@(_appState?.Walking.Mode.ToString() ?? "Unknown")</span>
-            </div>
-            <div class="debug-item">
-                <span class="debug-label">Max Speed:</span>
-                <span class="debug-value">@($"{_appState?.Walking.Config.MaxSpeed:F2} km/h")</span>
-            </div>
-            <div class="debug-item">
-                <span class="debug-label">Walking Trim:</span>
-                <span class="debug-value">@($"{_appState?.Walking.Config.WalkingTrim:F2}")</span>
-            </div>
-        </div>
-
-        <div class="debug-group">
-            <h4>VR Headset Tracking</h4>
-            <div class="debug-item">
-                <span class="debug-label">Yaw (Y):</span>
-                <span class="debug-value">@(_vrData != null ? $"{_vrData.Yaw:F3} rad ({_vrData.Yaw * 180 / Math.PI:F1}°)" : "N/A")</span>
-            </div>
-            <div class="debug-item">
-                <span class="debug-label">Pitch (X):</span>
-                <span class="debug-value">@(_vrData != null ? $"{_vrData.Pitch:F3} rad ({_vrData.Pitch * 180 / Math.PI:F1}°)" : "N/A")</span>
-            </div>
-            <div class="debug-item">
-                <span class="debug-label">Roll (Z):</span>
-                <span class="debug-value">@(_vrData != null ? $"{_vrData.Roll:F3} rad ({_vrData.Roll * 180 / Math.PI:F1}°)" : "N/A")</span>
-            </div>
-            <div class="debug-item">
-                <span class="debug-label">Position:</span>
-                <span class="debug-value">@(_vrData != null ? $"X={_vrData.PositionX:F2}, Y={_vrData.PositionY:F2}, Z={_vrData.PositionZ:F2}" : "N/A")</span>
-            </div>
-            <div class="debug-item">
-                <span class="debug-label">Turn Command:</span>
-                <span class="debug-value">@(_vrData?.Turn.ToString() ?? "None")</span>
-            </div>
-        </div>
-
-        <div class="debug-group">
-            <h4>Locomotion Outputs</h4>
-            <div class="debug-item">
-                <span class="debug-label">Vertical (Forward):</span>
-                <span class="debug-value">@($"{_verticalOutput:F3}")</span>
-            </div>
-            <div class="debug-item">
-                <span class="debug-label">Horizontal (Strafe):</span>
-                <span class="debug-value">@($"{_horizontalOutput:F3}")</span>
-            </div>
-            <div class="debug-item">
-                <span class="debug-label">Counter-Steer:</span>
-                <span class="debug-value">@(_vrData != null ? $"{-_vrData.HorizontalAdjustment:F3}" : "0.000")</span>
-            </div>
-        </div>
-
-        <div class="debug-group">
-            <h4>Controller Inputs</h4>
-            <div class="debug-item">
-                <span class="debug-label">Controller Type:</span>
-                <span class="debug-value">@(_controllerInfo?.GetControllerDisplayName() ?? "Not Connected")</span>
-            </div>
-            @if (_controllerInfo != null && (_controllerInfo.LeftConnected || _controllerInfo.RightConnected))
+    <DiagnosticsCard Title="Treadmill" Open="@(_openCard == "Treadmill")" OnToggle="@(() => ToggleCard("Treadmill"))" IconClass="@InterfaceIcon(AppInterface.Bluetooth)" Status="@TreadmillStatus">
+        <TitleExtra>
+            @if (GetStatus(AppInterface.Bluetooth) == ConnectionStatus.Connected)
             {
-                <div class="debug-subgroup">
-                    <h5>Left Controller @(_controllerInfo.HasThumbsticks() ? "(Thumbstick)" : "(Trackpad)")</h5>
-                    <div class="debug-item">
-                        <span class="debug-label">Connected:</span>
-                        <span class="debug-value @(_controllerInfo.LeftConnected ? "status-connected" : "status-disconnected")">
-                            @(_controllerInfo.LeftConnected ? "Yes" : "No")
-                        </span>
-                    </div>
-                    <div class="debug-item">
-                        <span class="debug-label">X Axis:</span>
-                        <span class="debug-value">@($"{_vrData?.LeftThumbstickX ?? 0:F3}")</span>
-                        <div class="debug-bar">
-                            <div class="debug-bar-fill" style="@GetBarStyle(_vrData?.LeftThumbstickX ?? 0, true)"></div>
-                            <div class="debug-bar-center"></div>
-                        </div>
-                    </div>
-                    <div class="debug-item">
-                        <span class="debug-label">Y Axis:</span>
-                        <span class="debug-value">@($"{_vrData?.LeftThumbstickY ?? 0:F3}")</span>
-                        <div class="debug-bar">
-                            <div class="debug-bar-fill" style="@GetBarStyle(_vrData?.LeftThumbstickY ?? 0, true)"></div>
-                            <div class="debug-bar-center"></div>
-                        </div>
-                    </div>
-                    <div class="debug-item">
-                        <span class="debug-label">Manual Override:</span>
-                        <span class="debug-value @(_appState?.Walking.IsManualOverride == true ? "status-error" : "")">
-                            @(_appState?.Walking.IsManualOverride == true ? "ACTIVE" : "Inactive")
-                        </span>
-                    </div>
-                </div>
+                <SignalBars Kind="SignalKind.Bluetooth" Dbm="_appState?.DeviceSignal" />
+            }
+        </TitleExtra>
+        <ChildContent>
+            <dl>
+                <dt>Driver</dt><dd>@ConfigService.GetConfiguration().Treadmill.TreadmillType</dd>
+                <dt>Connection</dt><dd>@ConnectionDescription</dd>
+                <dt>State</dt><dd>@(_appState?.TreadmillState.ToString() ?? "—")</dd>
+                <dt>Distance</dt><dd>@GetTelemetryData(TreadmillTelemetryProperty.TotalDistance)</dd>
+            </dl>
+            <dl>
+                <dt>Speed</dt><dd>@GetTelemetryData(TreadmillTelemetryProperty.InstantaneousSpeed)</dd>
+                <dt>Incline</dt><dd>@GetTelemetryData(TreadmillTelemetryProperty.Incline)</dd>
+                <dt>Pace</dt><dd>@GetTelemetryData(TreadmillTelemetryProperty.InstantaneousPace)</dd>
+                <dt>Heart rate</dt><dd>@GetTelemetryData(TreadmillTelemetryProperty.HeartRate)</dd>
+                <dt>Calories</dt><dd>@GetTelemetryData(TreadmillTelemetryProperty.Calories)</dd>
+            </dl>
+        </ChildContent>
+    </DiagnosticsCard>
 
-                <div class="debug-subgroup">
-                    <h5>Right Controller @(_controllerInfo.HasThumbsticks() ? "(Thumbstick)" : "(Trackpad)")</h5>
-                    <div class="debug-item">
-                        <span class="debug-label">Connected:</span>
-                        <span class="debug-value @(_controllerInfo.RightConnected ? "status-connected" : "status-disconnected")">
-                            @(_controllerInfo.RightConnected ? "Yes" : "No")
-                        </span>
-                    </div>
-                    <div class="debug-item">
-                        <span class="debug-label">Y Axis (Speed):</span>
-                        <span class="debug-value">@($"{_vrData?.RightThumbstickY ?? 0:F3}")</span>
-                        <div class="debug-bar">
-                            <div class="debug-bar-fill" style="@GetBarStyle(_vrData?.RightThumbstickY ?? 0, true)"></div>
-                            <div class="debug-bar-center"></div>
-                        </div>
-                    </div>
-                    <div class="debug-item">
-                        <span class="debug-label">Speed Modifier:</span>
-                        <span class="debug-value">@($"{1f + (_vrData?.RightThumbstickY ?? 0):F2}x")</span>
-                    </div>
-                </div>
-            }
-            else
-            {
-                <div class="debug-item">
-                    <span class="debug-hint">No controllers detected. Make sure SteamVR is running and controllers are connected.</span>
-                </div>
-            }
-        </div>
-    </div>
-</div>
+    <DiagnosticsCard Title="Walking" Open="@(_openCard == "Walking")" OnToggle="@(() => ToggleCard("Walking"))" IconClass="@WalkingIcon" Status="@WalkingStatus">
+        <dl>
+            <dt>Mode</dt><dd>@(_appState?.Walking.Mode.ToString() ?? "—")</dd>
+            <dt>Output</dt><dd class="@OutputStatusClass">@OutputDescription</dd>
+            <dt>Manual override</dt><dd>@(_appState?.Walking.IsManualOverride == true ? "Active" : "Inactive")</dd>
+        </dl>
+        <dl>
+            <dt>Max speed</dt><dd>@($"{_appState?.Walking.Config.MaxSpeed:F2} km/h")</dd>
+            <dt>Trim</dt><dd>@($"{_appState?.Walking.Config.WalkingTrim:F2}")</dd>
+        </dl>
+    </DiagnosticsCard>
+
+    <DiagnosticsCard Title="OSC" Open="@(_openCard == "OSC")" OnToggle="@(() => ToggleCard("OSC"))" IconClass="@InterfaceIcon(AppInterface.OSC)" Status="@GetStatus(AppInterface.OSC).ToString()">
+        <dl>
+            <dt>Target</dt><dd>@(OscService.IsConnected && OscService.Target is { } target ? target.ToString() : "—")</dd>
+        </dl>
+        <dl>
+            <dt>Listening port</dt><dd>@(OscService.ListeningPort?.ToString() ?? "—")</dd>
+        </dl>
+    </DiagnosticsCard>
+
+    <DiagnosticsCard Title="VR" Open="@(_openCard == "VR")" OnToggle="@(() => ToggleCard("VR"))" IconClass="@InterfaceIcon(AppInterface.VR)" Status="@VrStatus">
+        <dl>
+            <dt>Yaw</dt><dd>@(_vrData is null ? "—" : $"{_vrData.Yaw:F3} rad ({_vrData.Yaw * 180 / Math.PI:F1}°)")</dd>
+            <dt>Pitch</dt><dd>@(_vrData is null ? "—" : $"{_vrData.Pitch:F3} rad ({_vrData.Pitch * 180 / Math.PI:F1}°)")</dd>
+            <dt>Roll</dt><dd>@(_vrData is null ? "—" : $"{_vrData.Roll:F3} rad ({_vrData.Roll * 180 / Math.PI:F1}°)")</dd>
+            <dt>Position</dt><dd>@(_vrData is null ? "—" : $"X={_vrData.PositionX:F2}, Y={_vrData.PositionY:F2}, Z={_vrData.PositionZ:F2}")</dd>
+            <dt>Turn command</dt><dd>@(_vrData?.Turn.ToString() ?? "—")</dd>
+            <dt>Forward output</dt><dd>@(_vrData is null ? "—" : $"{_verticalOutput:F3}")</dd>
+            <dt>Strafe output</dt><dd>@(_vrData is null ? "—" : $"{_horizontalOutput:F3}")</dd>
+            <dt>Counter-steer</dt><dd>@(_vrData is null ? "—" : $"{-_vrData.HorizontalAdjustment:F3}")</dd>
+        </dl>
+        <dl>
+            <dt>Controllers</dt><dd>@(HasControllers ? $"{_controllerInfo!.GetControllerDisplayName()} ({(_controllerInfo.HasThumbsticks() ? "thumbstick" : "trackpad")})" : "—")</dd>
+            <dt>Left</dt><dd>@(_controllerInfo?.LeftConnected == true ? $"X {_vrData?.LeftThumbstickX ?? 0:F3} · Y {_vrData?.LeftThumbstickY ?? 0:F3}" : "—")</dd>
+            <dt>Right</dt><dd>@(_controllerInfo?.RightConnected == true ? $"Y {_vrData?.RightThumbstickY ?? 0:F3}" : "—")</dd>
+            <dt>Speed modifier</dt><dd>@(HasControllers ? $"{1f + (_vrData?.RightThumbstickY ?? 0):F2}x" : "—")</dd>
+        </dl>
+    </DiagnosticsCard>
+
+    <DiagnosticsCard Title="Send diagnostics" AlwaysOpen="true" IconClass="@SendIcon" Status="@SendStatus">
+        <Actions>
+            <span class="send-slot">
+                @if (DiagnosticsService.Receipt is { } receipt && !DiagnosticsService.IsSending)
+                {
+                    <button class="diagnostics-code @(_copied ? "copied" : null)" type="button" title="Copy code" aria-label="@(_copied ? "Copied" : $"Copy code {string.Join(' ', receipt.Code.ToCharArray())}")" @onclick="CopyCode">
+                        <span>@receipt.Code</span>
+                        <i @key="_copied" class="fa-solid @(_copied ? "fa-check" : "fa-copy")" aria-hidden="true"></i>
+                    </button>
+                }
+                <button class="settings-btn send-btn @(DiagnosticsService.Receipt is null ? "primary" : null)" type="button" @onclick="SendDiagnostics" disabled="@DiagnosticsService.IsSending">
+                    @(DiagnosticsService.IsSending ? "Sending…" : DiagnosticsService.Receipt is null ? "Send" : "Send again")
+                </button>
+            </span>
+        </Actions>
+        <ChildContent>
+            <p class="diag-note">Only the developer can open your logs, with the code you get after sending. They expire after 48 hours.</p>
+            <div>
+                <h4 class="diag-list-title">Included</h4>
+                <ul class="diag-list">
+                    <li><i class="fa-solid fa-file-lines" aria-hidden="true"></i>Latest log</li>
+                    <li><i class="fa-solid fa-gear" aria-hidden="true"></i>Settings</li>
+                    <li><i class="fa-solid fa-chart-simple" aria-hidden="true"></i>Treadmill telemetry</li>
+                    <li><i class="fa-brands fa-windows" aria-hidden="true"></i>OS and app version</li>
+                </ul>
+            </div>
+            <div>
+                <h4 class="diag-list-title">Removed</h4>
+                <ul class="diag-list">
+                    <li><i class="fa-solid fa-key" aria-hidden="true"></i>Keys</li>
+                    <li><i class="fa-solid fa-user" aria-hidden="true"></i>Account and PC names</li>
+                    <li><i class="fa-solid fa-house-signal" aria-hidden="true"></i>Other network devices</li>
+                    <li><i class="fa-solid fa-network-wired" aria-hidden="true"></i>Addresses (partly masked)</li>
+                </ul>
+            </div>
+        </ChildContent>
+    </DiagnosticsCard>
+    <span class="visually-hidden" role="status">@(SendError ?? (DiagnosticsService.Receipt is { } sent && !DiagnosticsService.IsSending ? $"Sent. Your code is {string.Join(' ', sent.Code.ToCharArray())}." : null))</span>
+</section>
 
 @code {
     private AppStateInfo? _appState;
-    private bool _isMetric = true;
     private OpenVRDataEvent? _vrData;
     private float _verticalOutput;
     private float _horizontalOutput;
     private System.Threading.Timer? _updateTimer;
     private ControllerInfo? _controllerInfo;
+    private bool _copied;
+    private int _copies;
+    private string? _openCard;
+
+    private bool IsMetric => ConfigService.GetConfiguration().User.PreferMetric;
+
+    private string TreadmillStatus => GetStatus(AppInterface.Bluetooth) == ConnectionStatus.Connected && _appState?.DeviceName is { } name
+        ? $"Connected · {name}"
+        : GetStatus(AppInterface.Bluetooth).ToString();
+
+    // Opening a card closes the one that was open.
+    private void ToggleCard(string card) => _openCard = _openCard == card ? null : card;
+
+    // Paper plane in the accent color, as the status icons: pulsing while sending, lit while a code is valid, red on failure.
+    private string SendIcon => "fa-solid fa-paper-plane send " + (DiagnosticsService.IsSending ? "scanning"
+        : SendError is not null ? "error"
+        : DiagnosticsService.Receipt is not null ? "active"
+        : string.Empty);
+
+    // One line, so the header stays the height of the other cards.
+    private string SendStatus => DiagnosticsService.IsSending ? "Uploading…"
+        : SendError ?? (DiagnosticsService.Receipt is { } receipt
+            ? $"Expires {DateTimeFormat.Date(receipt.ExpiresAt.LocalDateTime)} {DateTimeFormat.Time(receipt.ExpiresAt.LocalDateTime)}"
+            : "Not sent");
+
+    private string? SendError => DiagnosticsService.LastFailure?.Message();
+
+    // Connection icons look and animate as they do in the status bar.
+    private string InterfaceIcon(AppInterface appInterface) =>
+        $"{InterfaceStatusIndicator.IconFor(appInterface)} {InterfaceStatusIndicator.Key(appInterface)} {InterfaceStatusIndicator.StateClass(GetStatus(appInterface))}";
+
+    // As the walking mode LEDs: green while walking drives movement, red while it is disabled.
+    private string WalkingIcon => _appState?.Walking.Mode switch
+    {
+        WalkingMode.Disabled => "fa-solid fa-person-walking walk disabled-mode",
+        null => "fa-solid fa-person-walking walk",
+        _ => "fa-solid fa-person-walking walk active"
+    };
+
+    private string WalkingStatus => _appState is null
+        ? "Unknown"
+        : $"{_appState.Walking.Mode} · {(IsJoystickOutput ? "Joystick" : "OSC")}";
+
+    private string VrStatus => FitOSC.App.DisableVR ? "Off (started with --no-vr)" : GetStatus(AppInterface.VR).ToString();
+
+    private bool HasControllers => _controllerInfo is { } info && (info.LeftConnected || info.RightConnected);
+
+    private string ConnectionDescription
+    {
+        get
+        {
+            var connection = ConfigService.GetConfiguration().Treadmill.Connection;
+            return connection.Type == BluetoothConnectionType.ESPHome
+                ? $"ESPHome relay · {connection.Host}:{connection.Port}"
+                : "This PC";
+        }
+    }
+
+    private Task SendDiagnostics()
+    {
+        _copied = false;
+        return DiagnosticsService.SendAsync();
+    }
+
+    private async Task CopyCode()
+    {
+        if (DiagnosticsService.Receipt is not { } receipt || !await JS.InvokeAsync<bool>("copyText", receipt.Code))
+            return;
+        // The check shows briefly, then the copy icon returns so the code can be copied again.
+        var copy = ++_copies;
+        _copied = true;
+        StateHasChanged();
+        await Task.Delay(1500);
+        if (copy == _copies)
+            _copied = false;
+    }
 
     protected override void OnInitialized()
     {
         AppStateService.AppStateUpdated += UpdateAppState;
         _appState = AppStateService.GetCurrentAppStateInfo();
-
-        // Subscribe to OpenVR updates
         OpenVRService.OnDataUpdateReceived += UpdateVRData;
-
-        // Load preferred units from configuration
-        var config = ConfigService.GetConfiguration();
-        _isMetric = config.User.PreferMetric;
-
-        // Get initial controller info
+        DiagnosticsService.Changed += UpdateDiagnostics;
         _controllerInfo = OpenVRService.GetControllerInfo();
 
-        // Start update timer for locomotion outputs (refresh every 100ms)
+        // Refresh locomotion outputs and controller info every 100ms.
         _updateTimer = new System.Threading.Timer(_ => UpdateLocomotionOutputs(), null, 0, 100);
     }
 
@@ -258,6 +230,8 @@
         InvokeAsync(StateHasChanged);
     }
 
+    private void UpdateDiagnostics() => InvokeAsync(StateHasChanged);
+
     private void UpdateVRData(OpenVRDataEvent data)
     {
         _vrData = data;
@@ -266,17 +240,12 @@
 
     private void UpdateLocomotionOutputs()
     {
-        // Refresh controller info periodically
         _controllerInfo = OpenVRService.GetControllerInfo();
 
-        // This will be updated by reflection or we can add public properties to LocomotionService
-        // For now, calculate from available data
         if (_appState != null && _vrData != null)
         {
-            // Calculate vertical based on walking mode
             _verticalOutput = _appState.Walking.Mode switch
             {
-                WalkingMode.Disabled => 0f,
                 WalkingMode.Dynamic => CalculateDynamicVelocity(),
                 WalkingMode.Override => CalculateOverrideVelocity(),
                 _ => 0f
@@ -296,11 +265,9 @@
         var speedValue = _appState.TreadmillTelemetry.GetTelemetryValue(TreadmillTelemetryProperty.InstantaneousSpeed);
         if (speedValue == null) return 0f;
 
-        decimal currentSpeed = speedValue.Value;
-        float normalizedSpeed = (float)(currentSpeed / _appState.Walking.Config.MaxSpeed);
+        float normalizedSpeed = (float)(speedValue.Value / _appState.Walking.Config.MaxSpeed);
         normalizedSpeed = Math.Clamp(normalizedSpeed, 0f, 1f);
-        float adjustedSpeed = normalizedSpeed * _appState.Walking.Config.WalkingTrim;
-        return adjustedSpeed;
+        return normalizedSpeed * _appState.Walking.Config.WalkingTrim;
     }
 
     private float CalculateOverrideVelocity()
@@ -313,83 +280,35 @@
         return 0f;
     }
 
-    private void SetMetric(bool isMetric)
-    {
-        _isMetric = isMetric;
-        StateHasChanged();
-    }
+    private bool IsJoystickOutput => _appState?.Walking.Config.Output == LocomotionOutput.Joystick;
 
-    private string GetConnectionStatus(AppInterface interfaceType)
-    {
-        if (_appState?.ConnectionStates.TryGetValue(interfaceType, out var status) == true)
-        {
-            return status.ToString();
-        }
-        return "Disconnected";
-    }
+    private string OutputDescription => IsJoystickOutput ? $"Joystick ({SteamVRDriver.Status})" : "OSC";
 
-    private string GetConnectionClass(AppInterface interfaceType)
-    {
-        if (_appState?.ConnectionStates.TryGetValue(interfaceType, out var status) == true)
-        {
-            return status switch
-            {
-                ConnectionStatus.Connected => "status-connected",
-                ConnectionStatus.Connecting => "status-connecting",
-                ConnectionStatus.Error => "status-error",
-                _ => "status-disconnected"
-            };
-        }
-        return "status-disconnected";
-    }
+    private string? OutputStatusClass => IsJoystickOutput ? StatusClass(AppInterface.SteamVRDriver) : null;
 
-    private string GetSelectedDriver()
+    private ConnectionStatus GetStatus(AppInterface interfaceType) =>
+        _appState?.ConnectionStates.TryGetValue(interfaceType, out var status) == true ? status : ConnectionStatus.Disconnected;
+
+    private string? StatusClass(AppInterface interfaceType) => GetStatus(interfaceType) switch
     {
-        var config = ConfigService.GetConfiguration();
-        return config.Treadmill.TreadmillType.ToString();
-    }
+        ConnectionStatus.Connected => "ok",
+        ConnectionStatus.Connecting => "busy",
+        ConnectionStatus.Error => "error",
+        _ => null
+    };
 
     private string GetTelemetryData(TreadmillTelemetryProperty property)
     {
-        if (_appState?.TreadmillTelemetry == null) return "N/A";
-
-        var telemetryValue = _appState.TreadmillTelemetry.GetTelemetryValue(property);
-        if (telemetryValue == null) return "N/A";
-
-        if (_isMetric)
-        {
-            return telemetryValue.AsMetric().ToString();
-        }
-        else
-        {
-            return telemetryValue.AsImperial().ToString();
-        }
-    }
-
-    private string GetBarStyle(float value, bool centered)
-    {
-        // Clamp value to -1 to 1 range
-        value = Math.Clamp(value, -1f, 1f);
-
-        if (centered)
-        {
-            // For centered bars: 0 is center, negative goes left, positive goes right
-            var percentage = Math.Abs(value) * 50f;
-            var left = value >= 0 ? 50f : 50f - percentage;
-            return $"left: {left:F1}%; width: {percentage:F1}%;";
-        }
-        else
-        {
-            // For non-centered bars: 0-1 range from left
-            var percentage = (value + 1f) / 2f * 100f;
-            return $"width: {percentage:F1}%;";
-        }
+        var telemetryValue = _appState?.TreadmillTelemetry?.GetTelemetryValue(property);
+        if (telemetryValue == null) return "—";
+        return (IsMetric ? telemetryValue.AsMetric() : telemetryValue.AsImperial()).ToString();
     }
 
     public void Dispose()
     {
         AppStateService.AppStateUpdated -= UpdateAppState;
         OpenVRService.OnDataUpdateReceived -= UpdateVRData;
+        DiagnosticsService.Changed -= UpdateDiagnostics;
         _updateTimer?.Dispose();
     }
 }

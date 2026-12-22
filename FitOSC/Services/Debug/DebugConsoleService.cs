@@ -19,23 +19,17 @@ public class DebugConsoleService(
     OpenVRService openVr,
     VRChatLocomotionService locomotionService)
 {
-    // FTMS and WalkingPad service UUIDs for driver detection
-    private static readonly Guid FtmsServiceUuid = Guid.Parse("00001826-0000-1000-8000-00805f9b34fb");
-    private static readonly Guid WalkingPadServiceUuid = Guid.Parse("0000ffe0-0000-1000-8000-00805f9b34fb");
-
     [JSInvokable("Debug_ScanTreadmills")]
     public async Task<string> ScanTreadmills(int durationSeconds = 5)
     {
         logger.LogInformation("Debug: Scanning for treadmills for {Duration} seconds", durationSeconds);
 
         var scanDuration = TimeSpan.FromSeconds(durationSeconds);
+#if WINDOWS
         var deviceInfo = new System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<string>>();
 
         // Use Windows BLE API directly to capture service UUIDs
-        var watcher = new Windows.Devices.Bluetooth.Advertisement.BluetoothLEAdvertisementWatcher
-        {
-            ScanningMode = Windows.Devices.Bluetooth.Advertisement.BluetoothLEScanningMode.Active
-        };
+        var watcher = Utilities.BLE.WindowsBluetoothClient.CreateAdvertisementWatcher();
 
         watcher.Received += (sender, args) =>
         {
@@ -49,16 +43,14 @@ public class DebugConsoleService(
                     deviceInfo[name] = new System.Collections.Generic.List<string>();
                 }
 
-                // Check for FTMS service
-                if (args.Advertisement.ServiceUuids.Contains(FtmsServiceUuid) && !deviceInfo[name].Contains("FTMS"))
+                // Suggest every driver whose service the device advertises; several share the FFF0 serial service
+                foreach (var driver in TreadmillDrivers.All)
                 {
-                    deviceInfo[name].Add("FTMS");
-                }
-
-                // Check for WalkingPad service
-                if (args.Advertisement.ServiceUuids.Contains(WalkingPadServiceUuid) && !deviceInfo[name].Contains("WalkingPad"))
-                {
-                    deviceInfo[name].Add("WalkingPad");
+                    var label = driver.Type.ToString();
+                    if (driver.AdvertisedServices.Any(args.Advertisement.ServiceUuids.Contains) && !deviceInfo[name].Contains(label))
+                    {
+                        deviceInfo[name].Add(label);
+                    }
                 }
 
                 // If device doesn't advertise any treadmill services but has a name, still track it
@@ -99,6 +91,21 @@ public class DebugConsoleService(
         }
 
         var result = output.ToString();
+#else
+        string result;
+        try
+        {
+            var devices = await treadmill.ScanAsync(scanDuration);
+            result = devices.Count == 0
+                ? "No treadmills found."
+                : string.Join(Environment.NewLine, devices.Select(device => $"{device.Name} ({device.Rssi} dBm)"));
+        }
+        catch (RelayInUseException ex)
+        {
+            logger.LogWarning("Scan skipped: {Reason}", ex.Message);
+            return ex.Message;
+        }
+#endif
         logger.LogInformation("Scan complete: {Result}", result);
         return result;
     }

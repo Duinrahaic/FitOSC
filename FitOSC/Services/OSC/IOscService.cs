@@ -1,4 +1,5 @@
-﻿using FitOSC.Models;
+﻿using System.Net;
+using FitOSC.Models;
 
 namespace FitOSC.Services.OSC;
 
@@ -8,6 +9,8 @@ public interface IOscService
     event EventHandler<OSCServiceConnectionEvent>? OnConnectionStateChanged;
     bool IsConnected { get; }
     int? ListeningPort { get; }
+    /// <summary>The VRChat client messages are sent to, once discovered.</summary>
+    IPEndPoint? Target { get; }
     void RestartService();
     void Stop();
     void Start();

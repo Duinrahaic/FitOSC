@@ -1,0 +1,43 @@
+diff --git a/Photino.Native/Photino.Windows.Browser.cpp b/Photino.Native/Photino.Windows.Browser.cpp
+index dac006d..0591e84 100644
+--- a/Photino.Native/Photino.Windows.Browser.cpp
++++ b/Photino.Native/Photino.Windows.Browser.cpp
+@@ -919,6 +919,10 @@ HRESULT Photino::HandleWebViewControllerCreated(HRESULT result, ICoreWebView2Con
+     if (FAILED(hr)) return hr;
+     if (!platform_->webViewWindow) return E_POINTER;
+ 
++    // FitOSC: keep WebView2's working set small while the window is open.
++    if (const auto view = platform_->webViewWindow.try_query<ICoreWebView2_19>())
++        RETURN_IF_FAILED(view->put_MemoryUsageTargetLevel(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW));
++
+     hr = ApplyWebView2Settings();
+     if (FAILED(hr))
+         return hr;
+diff --git a/Photino.Native/Photino.Windows.Window.cpp b/Photino.Native/Photino.Windows.Window.cpp
+index 92470cb..6d19c71 100644
+--- a/Photino.Native/Photino.Windows.Window.cpp
++++ b/Photino.Native/Photino.Windows.Window.cpp
+@@ -919,7 +919,7 @@ void Photino::SetResizable(const bool resizable)
+     if (resizable)
+         style |= (WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX);
+     else
+-        style &= ~(WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX);
++        style = (style & ~(WS_THICKFRAME | WS_MAXIMIZEBOX)) | WS_MINIMIZEBOX; // FitOSC: fixed size, still minimizable.
+ 
+     SetLastError(0);
+     LONG_PTR previousStyle = SetWindowLongPtrW(platform_->hWnd, GWL_STYLE, style);
+diff --git a/Photino.Native/Photino.Windows.cpp b/Photino.Native/Photino.Windows.cpp
+index 33e2b7c..1c5613d 100644
+--- a/Photino.Native/Photino.Windows.cpp
++++ b/Photino.Native/Photino.Windows.cpp
+@@ -401,6 +401,10 @@ LRESULT CALLBACK WindowProc(const HWND hwnd, const UINT uMsg, const WPARAM wPara
+         auto photino = GetPhotino(hwnd);
+         if (!photino) return 0;
+ 
++        // FitOSC: suspend WebView rendering only while minimized.
++        if (auto& controller = photino->Platform().webViewController)
++            controller->put_IsVisible(wParam != SIZE_MINIMIZED);
++
+         photino->UpdateWindowState();
+         photino->RefitContent();
+ 

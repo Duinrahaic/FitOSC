@@ -18,6 +18,9 @@ $color-accent-hover: lighten($color-accent, 8%);
 $color-accent-active: darken($color-accent, 8%);
 $color-accent-muted: rgba($color-accent, 0.5);
 
+// 3D scene (treadmillDisplay.js)
+$color-scene-accent: #00d4aa;
+
 // Indicators
 $bluetooth-color: #007bff;
 $wifi-color: #28a745;
@@ -70,4 +73,19 @@ $shadow-elevation-2: 0 4px 8px rgba(0, 0, 0, 0.35);
 	text-shadow:  glow($color,$inner-blur, $outer-blur);
   }
   
+}
+
+// A connection's status icon, as in the status bar: dim in its own color while off, lit with a glow when
+// connected (.active), pulsing while connecting (.scanning), red on failure (.error).
+@mixin statusIcon($color) {
+  @include iconGlow($color);
+
+  &.scanning {
+	animation: pulse 1.5s ease-in-out infinite;
+  }
+
+  &.error {
+	color: $color-error !important;
+	text-shadow: glow($color-error, 0, 4px);
+  }
 }
