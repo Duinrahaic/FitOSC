@@ -1,7 +1,7 @@
 # Dev build: every push to development is published as a GitHub pre-release on Velopack's "dev" (Windows) and
-# "linux-dev" channels, which installed apps on the Dev channel update from. Versions are the next patch after the
-# latest stable tag plus the run number (v2.1.1 -> 2.1.2-dev.38), so each build is newer than the last. Only the
-# newest dev releases are kept.
+# "linux-dev" channels, which installed apps on the Dev channel update from. Versions are the next minor after the
+# latest stable tag, numbered from 0 by counting on from that version's newest dev tag (v2.2.0 -> 2.3.0-dev.0, then
+# 2.3.0-dev.1), so each build is newer than the last. Only the newest dev releases are kept.
 name: Dev build (Windows and Linux)
 
 on:
@@ -47,7 +47,15 @@ jobs:
             Select-Object -First 1
           if (-not $stable) { throw "No stable version tag (such as v2.1.0) found." }
 
-          $version = "$($stable.Major).$($stable.Minor).$($stable.Build + 1)-dev.${{ github.run_number }}"
+          $next = "$($stable.Major).$($stable.Minor + 1).0"
+          $latestDev = git tag --list "v$next-dev.*" |
+            Where-Object { $_ -match '-dev\.\d+$' } |
+            ForEach-Object { [int]($_ -split '-dev\.')[1] } |
+            Sort-Object -Descending |
+            Select-Object -First 1
+          $number = if ($null -eq $latestDev) { 0 } else { $latestDev + 1 }
+
+          $version = "$next-dev.$number"
           "version=$version" >> $env:GITHUB_OUTPUT
           "### FitOSC $version" >> $env:GITHUB_STEP_SUMMARY
 
@@ -84,6 +92,17 @@ jobs:
       - name: Stamp version on splash
         shell: pwsh
         run: ./installer/New-SplashImage.ps1 -Version $env:DEV_VERSION -OutputPath ./splash.png
+
+      # A build that failed before publishing leaves a draft but no tag, so this build has the same version. Velopack
+      # would download that draft's package as the previous build and refuse to pack the same version again.
+      - name: Remove draft left by a failed build
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $env:DEV_TAG = "v$env:DEV_VERSION"
+          gh api "repos/${{ github.repository }}/releases?per_page=100" --jq '.[] | select(.draft and .tag_name == env.DEV_TAG) | .id' |
+            ForEach-Object { gh api --method DELETE "repos/${{ github.repository }}/releases/$_" }
 
       # The previous dev build lets vpk build a delta package, so installed apps download only what changed.
       - name: Download previous dev build
