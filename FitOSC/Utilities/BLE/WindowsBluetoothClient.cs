@@ -669,6 +669,7 @@ namespace FitOSC.Utilities.BLE
                     return false;
                 }
 
+                logger.LogDebug("Looking up {Uuid}", characteristicUuid);
                 GattCharacteristicsResult result;
                 try
                 {
@@ -744,47 +745,33 @@ namespace FitOSC.Utilities.BLE
                         }
                     };
 
-                characteristic.ValueChanged += handler;
-                _subscriptions[characteristicUuid] = handler;
-
-                // Check if characteristic supports Notify or Indicate using HasFlag
-                if (characteristic.CharacteristicProperties.HasFlag(GattCharacteristicProperties.Notify))
-                {
-                    var status = await characteristic.WriteClientCharacteristicConfigurationDescriptorAsync(
-                        GattClientCharacteristicConfigurationDescriptorValue.Notify).AsTask(cancellationToken);
-
-                    if (status != GattCommunicationStatus.Success)
-                    {
-                        logger.LogWarning("Failed to subscribe to {Uuid}: {Status}", characteristicUuid, status);
-                        characteristic.ValueChanged -= handler;
-                        _subscriptions.TryRemove(characteristicUuid, out _);
-                        return false;
-                    }
-
-                    logger.LogDebug("Subscribed to {Uuid} (Notify)", characteristicUuid);
-                }
-                else if (characteristic.CharacteristicProperties.HasFlag(GattCharacteristicProperties.Indicate))
-                {
-                    var status = await characteristic.WriteClientCharacteristicConfigurationDescriptorAsync(
-                        GattClientCharacteristicConfigurationDescriptorValue.Indicate).AsTask(cancellationToken);
-
-                    if (status != GattCommunicationStatus.Success)
-                    {
-                        logger.LogWarning("Failed to subscribe to {Uuid}: {Status}", characteristicUuid, status);
-                        characteristic.ValueChanged -= handler;
-                        _subscriptions.TryRemove(characteristicUuid, out _);
-                        return false;
-                    }
-
-                    logger.LogDebug("Subscribed to {Uuid} (Indicate)", characteristicUuid);
-                }
+                var properties = characteristic.CharacteristicProperties;
+                GattClientCharacteristicConfigurationDescriptorValue mode;
+                if (properties.HasFlag(GattCharacteristicProperties.Notify))
+                    mode = GattClientCharacteristicConfigurationDescriptorValue.Notify;
+                else if (properties.HasFlag(GattCharacteristicProperties.Indicate))
+                    mode = GattClientCharacteristicConfigurationDescriptorValue.Indicate;
                 else
                 {
                     logger.LogWarning("Characteristic {Uuid} does not support notifications or indications.", characteristicUuid);
-                    characteristic.ValueChanged -= handler;
-                    _subscriptions.TryRemove(characteristicUuid, out _);
                     return false;
                 }
+
+                // The descriptor write can be cancelled and adding the handler cannot, so the write goes first. The line
+                // before each step shows which one a stalled connection is waiting on.
+                logger.LogDebug("Enabling {Mode} on {Uuid}", mode, characteristicUuid);
+                var status = await characteristic.WriteClientCharacteristicConfigurationDescriptorAsync(mode)
+                    .AsTask(cancellationToken);
+                if (status != GattCommunicationStatus.Success)
+                {
+                    logger.LogWarning("Failed to subscribe to {Uuid}: {Status}", characteristicUuid, status);
+                    return false;
+                }
+
+                logger.LogDebug("Listening to {Uuid}", characteristicUuid);
+                characteristic.ValueChanged += handler;
+                _subscriptions[characteristicUuid] = handler;
+                logger.LogDebug("Subscribed to {Uuid} ({Mode})", characteristicUuid, mode);
             }
             else
             {

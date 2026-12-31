@@ -16,4 +16,5 @@ public enum TreadmillType
     EsLinker = 11,
     Sperax = 12,
     SolePlus = 13,
+    PitPat = 14,
 }
