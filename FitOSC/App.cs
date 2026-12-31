@@ -34,11 +34,10 @@ internal static class App
             builder.RootComponents.Add<Main>("#app");
             var app = builder.Build();
             StartLifetimeLogging(app.Services, args);
-            var user = app.Services.GetRequiredService<ConfigurationService>().GetConfiguration().User;
+            var configuration = app.Services.GetRequiredService<ConfigurationService>();
+            var user = configuration.GetConfiguration().User;
             var window = app.MainWindow;
             window.SetTitle("FitOSC")
-                .SetSize(700, 800)
-                .SetResizable(false)
                 .SetIconFile(Path.Combine(AppContext.BaseDirectory, "Assets", OperatingSystem.IsWindows() ? "icon.ico" : "icon.png"))
                 .SetMediaAutoplayEnabled(true)
                 .SetJavascriptClipboardAccessEnabled(true)
@@ -46,6 +45,7 @@ internal static class App
                 .SetContextMenuEnabled(false)
                 .SetZoomEnabled(false)
                 .RegisterCreatedHandler((_, _) => _ = ShowOnNextLaunchAsync(instance, window));
+            new WindowLayout(window, configuration).Configure();
 #if WINDOWS
             WindowsWindow.Configure(window, user.UseHardwareAcceleration);
 #else
