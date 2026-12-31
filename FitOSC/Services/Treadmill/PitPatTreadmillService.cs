@@ -133,18 +133,15 @@ public class PitPatTreadmillService(ILogger<PitPatTreadmillService> logger, AppS
 
     public override Task StartAsync()
     {
-        // Starting sets the lowest speed, which would slow a belt that already runs.
-        if (IsActive(_state) && !_halted)
-            return Task.CompletedTask;
-
+        int halts;
         lock (_heldGate)
-            _halted = false;
-        return SendStartAsync();
+            halts = _halts;
+        return SendStartAsync(halts);
     }
 
-    public override Task PauseAsync() => HaltAsync(RunFrame(PauseCommand, (byte)_speed.Value, (byte)_incline.Value, Ramp));
+    public override Task PauseAsync() => HaltAsync(PauseCommand);
 
-    public override Task StopAsync() => HaltAsync(RunFrame(StopCommand, 0, 0, Ramp));
+    public override Task StopAsync() => HaltAsync(StopCommand);
 
     // Speed and incline travel together in the run command, which also starts the belt, so both wait until it runs.
     public override Task SetSpeedAsync(decimal speed)
@@ -167,7 +164,7 @@ public class PitPatTreadmillService(ILogger<PitPatTreadmillService> logger, AppS
         return Task.CompletedTask;
     }
 
-    private async Task HaltAsync(byte[] frame)
+    private async Task HaltAsync(byte command)
     {
         lock (_heldGate)
         {
@@ -175,21 +172,51 @@ public class PitPatTreadmillService(ILogger<PitPatTreadmillService> logger, AppS
             (_halted, _haltSent, _haltReported, _restartedAt) = (true, false, false, null);
             (_heldSpeed, _heldIncline) = (null, null);
         }
-        await SendAsync(frame);
+
+        if (!await EnterWriteGateAsync())
+            return;
+
+        try
+        {
+            // Stop also lowers the incline, so the next start must not bring the old one back.
+            if (command == StopCommand)
+                _incline.Command(0);
+            var frame = command == StopCommand
+                ? RunFrame(StopCommand, 0, 0, Ramp)
+                : RunFrame(PauseCommand, (byte)_speed.Value, (byte)_incline.Value, Ramp);
+
+            // Sent again until it arrives, with no other write in between, so a belt that can't be halted ends the session.
+            var failures = 0;
+            while (!await WriteFrameAsync(frame))
+            {
+                if (++failures == FailedWritesBeforeLost)
+                    return;
+            }
+        }
+        finally
+        {
+            _writeGate.Release();
+        }
+
         lock (_heldGate)
             _haltSent = true;
     }
 
-    private async Task SendStartAsync()
+    private async Task SendStartAsync(int halts)
     {
         if (!await EnterWriteGateAsync())
             return;
 
         try
         {
-            // A pause or stop asked for while this start waited wins.
-            if (_halted)
-                return;
+            lock (_heldGate)
+            {
+                // A pause or stop asked for while this start waited wins. Starting sets the lowest speed, which would slow
+                // a belt that already runs.
+                if (_halts != halts || (IsActive(_state) && !_halted))
+                    return;
+                _halted = false;
+            }
             _speed.Command(MinSpeedTenths);
             await WriteFrameAsync(RunFrame(RunCommand, MinSpeedTenths, (byte)_incline.Value, StartRamp));
         }
@@ -228,6 +255,7 @@ public class PitPatTreadmillService(ILogger<PitPatTreadmillService> logger, AppS
 
             var tenths = Math.Clamp(speed is { } kph ? ToByte(kph * 10) : (byte)_speed.Value, MinSpeedTenths, MaxSpeedTenths);
             var level = incline is { } target ? Math.Min(ToByte(target), MaxIncline) : (byte)_incline.Value;
+            var (lastSpeed, lastIncline) = (_speed.Value, _incline.Value);
             _speed.Command(tenths);
             _incline.Command(level);
             Logger.LogInformation("Setting PitPat speed {Speed:F1} km/h, incline {Incline}", tenths / 10m, level);
@@ -237,7 +265,11 @@ public class PitPatTreadmillService(ILogger<PitPatTreadmillService> logger, AppS
             lock (_heldGate)
             {
                 if (_halts != halts)
+                {
+                    _speed.Command(lastSpeed);
+                    _incline.Command(lastIncline);
                     return;
+                }
                 _heldSpeed ??= speed;
                 _heldIncline ??= incline;
             }

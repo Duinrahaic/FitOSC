@@ -39,7 +39,7 @@ public abstract class SerialTreadmillService(ILogger logger, AppStateService app
     private int _failedWrites;
 
     // The link can stay up while no command reaches the treadmill. Each failed write has already been retried by the client.
-    private const int FailedWritesBeforeLost = 3;
+    protected const int FailedWritesBeforeLost = 3;
     private int _failedWritesInARow;
     private volatile bool _connected;
 
