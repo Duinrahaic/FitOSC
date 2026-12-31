@@ -74,12 +74,13 @@ public class PitPatTreadmillService(ILogger<PitPatTreadmillService> logger, AppS
     // Set by pause or stop until the belt is started again, so no queued speed or incline restarts it.
     private volatile bool _halted;
 
-    // A start on the console lifts the halt, but only once this long has passed: a report sent before the pause or stop
-    // can still arrive after it.
-    private static readonly TimeSpan HaltSettleTime = TimeSpan.FromSeconds(3);
-    private const long HaltNotSent = long.MaxValue;
-    private long _haltedAt;
-    private bool _restarted;
+    // A start on the console lifts the halt once steady reports have shown the belt active for this long. Reports from
+    // before the pause or stop can arrive after it, however late, but then in a burst that ends with it halted.
+    private static readonly TimeSpan RestartConfirmTime = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan SteadyReportGap = TimeSpan.FromSeconds(1.5);
+    private bool _haltSent;
+    private long? _restartedAt;
+    private long _reportedAt;
 
     // Speed (km/h) and incline waiting for the belt to run. The gate also guards the halt.
     private readonly object _heldGate = new();
@@ -115,7 +116,7 @@ public class PitPatTreadmillService(ILogger<PitPatTreadmillService> logger, AppS
         _lastRejection = null;
         lock (_heldGate)
         {
-            (_halted, _restarted) = (false, false);
+            (_halted, _restartedAt) = (false, null);
             (_heldSpeed, _heldIncline) = (null, null);
         }
         _packetNumber = 0;
@@ -165,12 +166,12 @@ public class PitPatTreadmillService(ILogger<PitPatTreadmillService> logger, AppS
     {
         lock (_heldGate)
         {
-            (_halted, _haltedAt, _restarted) = (true, HaltNotSent, false);
+            (_halted, _haltSent, _restartedAt) = (true, false, null);
             (_heldSpeed, _heldIncline) = (null, null);
         }
         await SendAsync(frame);
         lock (_heldGate)
-            _haltedAt = Environment.TickCount64;
+            _haltSent = true;
     }
 
     private async Task SendStartAsync()
@@ -347,8 +348,9 @@ public class PitPatTreadmillService(ILogger<PitPatTreadmillService> logger, AppS
             Logger.LogWarning("PitPat treadmill error code {Error}", _error);
         }
 
+        var wasActive = IsActive(_state);
         HandleState(StateOf(frame));
-        LiftHaltAfterRestart();
+        LiftHaltAfterRestart(wasActive);
 
         // The target, so an incline change while the belt is still speeding up keeps the speed that was asked for.
         _speed.Report(ToByte(BinaryPrimitives.ReadUInt16BigEndian(frame.AsSpan(5)) / (decimal)FrameUnitsPerTenth));
@@ -384,15 +386,11 @@ public class PitPatTreadmillService(ILogger<PitPatTreadmillService> logger, AppS
 
     private void HandleState(int state)
     {
-        var previous = _state;
-        if (state == previous)
+        if (state == _state)
             return;
 
         _state = state;
         Logger.LogInformation("PitPat treadmill state {State}", (BeltState)state);
-
-        lock (_heldGate)
-            _restarted = IsActive(state) && (_restarted || !IsActive(previous));
 
         RaiseState(state switch
         {
@@ -403,12 +401,19 @@ public class PitPatTreadmillService(ILogger<PitPatTreadmillService> logger, AppS
     }
 
     /// <summary>Lets speed and incline through again once the belt was started on the console after a pause or stop.</summary>
-    private void LiftHaltAfterRestart()
+    private void LiftHaltAfterRestart(bool wasActive)
     {
+        var now = Environment.TickCount64;
+        var steady = now - _reportedAt <= SteadyReportGap.TotalMilliseconds;
+        _reportedAt = now;
+
         lock (_heldGate)
         {
-            if (_halted && _restarted && _haltedAt != HaltNotSent
-                && Environment.TickCount64 - _haltedAt >= HaltSettleTime.TotalMilliseconds)
+            if (!_halted || !_haltSent || !IsActive(_state))
+                _restartedAt = null;
+            else if (!wasActive || (_restartedAt != null && !steady))
+                _restartedAt = now;
+            else if (now - _restartedAt >= RestartConfirmTime.TotalMilliseconds)
                 _halted = false;
         }
     }
