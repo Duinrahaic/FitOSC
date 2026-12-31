@@ -16,11 +16,13 @@ There is no public specification. Frames are `02`, payload, XOR of the payload, 
 - Asks for the incline range, then the speed range, at connect and every 2 s until each is answered:
   `Wrote 02-50-03-53-03` and `Wrote 02-50-02-52-03`.
   - Incline: until answered it is 0-16 %; the log shows `FitShow reported incline range <min>-<max>%, pause <…>`. An
-    8-byte reply carries flags: bit 0 means speeds are in mph, bit 1 means the treadmill can pause. A reported
-    maximum of 0 disables incline control.
+    8-byte reply carries flags: bit 0 means speeds are in mph, bit 1 means the treadmill can pause. A reported range
+    of 0-0 disables incline control.
   - Speed: the log shows `FitShow reported speed range <min>-<max> <unit> (<n>-byte speed)`. A 9-byte reply switches
     speed to two bytes (little-endian, still 0.1 units) in commands and status; an 8-byte reply adds a unit byte,
-    non-zero for mph. Until answered, speed targets are only limited to what the frame can encode.
+    non-zero for mph.
+  - Speed and incline controls stay disabled until the speed range and the unit are known, so a km/h target is never
+    sent as mph. Before that, workout values are read only from statuses too short to hold a two-byte speed.
 - START sends `02-53-01-00-00-00-00-00-00-00-00-52-03`: the console counts down, then the belt runs. It also resumes
   from pause.
 - PAUSE sends `02-53-0A-59-03`, and is only offered when the incline reply's pause flag is set.
@@ -47,6 +49,8 @@ Workout values are only read while the status is running, stopping, paused or en
 Controls offered: START, STOP, speed **+** / **-** within the reported range, incline **+** / **-** within the range,
 and PAUSE when the treadmill reports it.
 
+Incline is only sent while the belt runs or is paused, because the frame also sets the speed.
+
 ## Checklist
 
 Stand beside the belt for every first command. Use speeds up to 4 km/h and inclines up to 3 %.
@@ -60,11 +64,13 @@ Stand beside the belt for every first command. Use speeds up to 4 km/h and incli
    matches the console. Elapsed time, distance, calories and steps match the console after 60 s; record any that do
    not, with both values (distance is the least certain: it is read as meters). On a mph console, speed shows the
    console value converted.
-4. **Speed.** `FitOSC.setSpeed(3.0)`: `Wrote 02-53-02-1E-<incline>-…`, belt settles at 3.0 km/h within 0.1 km/h,
-   incline unchanged. Speed **+** once: the belt rises about 0.3 km/h. Speed cannot go outside the reported range.
+4. **Speed.** `FitOSC.setSpeed(3.0)`: `Wrote 02-53-02-1E-<incline>-…` in km/h or `Wrote 02-53-02-13-<incline>-…` in
+   mph (two-byte speed adds `00` before the incline), belt settles at 3.0 km/h within 0.1 km/h, incline unchanged.
+   Speed **+** once: the belt rises about 0.3 km/h. Speed cannot go outside the reported range.
 5. **Incline.** Only on a model with incline: incline **+** once from 0 %: the bytes carry the current speed and
    incline 1 (`02-53-02-<speed>-01-…`), the treadmill reaches 1 % and the speed does not change. Incline **-** returns
-   to 0 %. If line 1 reported a negative minimum, `FitOSC.setIncline(-1)` must reach -1 % and FitOSC must show -1 %.
+   to 0 %. Incline **+** during the START countdown sends nothing. If line 1 reported a negative minimum,
+   `FitOSC.setIncline(-1)` must reach -1 % and FitOSC must show -1 %.
 6. **Pause.** If line 1 reported pause support: PAUSE (`Wrote 02-53-0A-59-03`) pauses the belt and FitOSC shows
    paused; START resumes it. Otherwise PAUSE is disabled.
 7. **Stop.** Belt running: STOP stops the belt (`Wrote 02-53-03-50-03`).

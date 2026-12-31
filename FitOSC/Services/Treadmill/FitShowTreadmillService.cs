@@ -38,6 +38,12 @@ public class FitShowTreadmillService(ILogger<FitShowTreadmillService> logger, Ap
     private readonly CommandedValue _speedRaw = new();
     private readonly CommandedValue _inclineRaw = new();
 
+    // Held across the client's write retries, so a retried START can't land after a later STOP.
+    private readonly SemaphoreSlim _controlGate = new(1, 1);
+
+    // Speed and incline were in the last status, so an incline command can resend the belt's speed.
+    private volatile bool _workoutActive;
+
     private bool _speedRangeKnown;
     private bool _inclineRangeKnown;
     private int _pollTicks;
@@ -49,6 +55,7 @@ public class FitShowTreadmillService(ILogger<FitShowTreadmillService> logger, Ap
     // From the range replies: speed sent and reported as two bytes, speeds in 0.1 mph, and the pause command.
     private bool _wideSpeed;
     private bool _imperial;
+    private bool _unitKnown;
     private bool _supportsPause;
 
     protected override IReadOnlyList<SerialChannel> Channels { get; } =
@@ -79,7 +86,9 @@ public class FitShowTreadmillService(ILogger<FitShowTreadmillService> logger, Ap
         _maxIncline = DefaultMaxIncline;
         _wideSpeed = false;
         _imperial = false;
+        _unitKnown = false;
         _supportsPause = false;
+        _workoutActive = false;
     }
 
     protected override async Task PollAsync()
@@ -100,7 +109,7 @@ public class FitShowTreadmillService(ILogger<FitShowTreadmillService> logger, Ap
 
     /// <summary>Starts the belt after the console's countdown, or resumes it from pause.</summary>
     public override Task StartAsync() =>
-        WriteAsync(Frame(ControlCommand, StartControl, 0, 0, 0, 0, 0, 0, 0, 0));
+        WriteControlAsync(StartControl, 0, 0, 0, 0, 0, 0, 0, 0);
 
     public override Task PauseAsync()
     {
@@ -110,10 +119,10 @@ public class FitShowTreadmillService(ILogger<FitShowTreadmillService> logger, Ap
             return Task.CompletedTask;
         }
 
-        return WriteAsync(Frame(ControlCommand, PauseControl));
+        return WriteControlAsync(PauseControl);
     }
 
-    public override Task StopAsync() => WriteAsync(Frame(ControlCommand, StopControl));
+    public override Task StopAsync() => WriteControlAsync(StopControl);
 
     public override Task SetSpeedAsync(decimal speed)
     {
@@ -129,6 +138,13 @@ public class FitShowTreadmillService(ILogger<FitShowTreadmillService> logger, Ap
             return Task.CompletedTask;
         }
 
+        // The frame also sets speed, which is only known while the belt runs or is paused.
+        if (!_workoutActive)
+        {
+            Logger.LogInformation("Incline can only be set during a workout on a FitShow treadmill");
+            return Task.CompletedTask;
+        }
+
         // Whole percent, rounded half up as Kinomap's Math.round does.
         _inclineRaw.Command((int)Math.Floor(Math.Clamp(incline, _minIncline, _maxIncline) + 0.5m));
         return WriteSpeedAndInclineAsync();
@@ -138,9 +154,30 @@ public class FitShowTreadmillService(ILogger<FitShowTreadmillService> logger, Ap
     {
         var speed = _speedRaw.Value;
         var incline = (byte)(sbyte)_inclineRaw.Value;
-        return WriteAsync(_wideSpeed
-            ? Frame(ControlCommand, SetSpeedAndIncline, (byte)speed, (byte)(speed >> 8), incline)
-            : Frame(ControlCommand, SetSpeedAndIncline, (byte)speed, incline));
+        return _wideSpeed
+            ? WriteControlAsync(SetSpeedAndIncline, (byte)speed, (byte)(speed >> 8), incline)
+            : WriteControlAsync(SetSpeedAndIncline, (byte)speed, incline);
+    }
+
+    private async Task WriteControlAsync(params byte[] payload)
+    {
+        try
+        {
+            await _controlGate.WaitAsync(SessionToken);
+        }
+        catch (OperationCanceledException)
+        {
+            return; // The session ended first.
+        }
+
+        try
+        {
+            await WriteAsync(Frame([ControlCommand, .. payload]));
+        }
+        finally
+        {
+            _controlGate.Release();
+        }
     }
 
     public override Task GetTreadmillConfigurationAsync()
@@ -151,7 +188,10 @@ public class FitShowTreadmillService(ILogger<FitShowTreadmillService> logger, Ap
 
     private void PublishConfiguration()
     {
-        var commands = TreadmillCommands.Start | TreadmillCommands.Stop | TreadmillCommands.Speed | TreadmillCommands.Incline;
+        var commands = TreadmillCommands.Start | TreadmillCommands.Stop;
+        // Before the unit and speed width are known, a target could be sent as mph instead of km/h.
+        if (_speedRangeKnown && _unitKnown)
+            commands |= TreadmillCommands.Speed | TreadmillCommands.Incline;
         if (_supportsPause)
             commands |= TreadmillCommands.Pause;
 
@@ -216,6 +256,7 @@ public class FitShowTreadmillService(ILogger<FitShowTreadmillService> logger, Ap
             _speedRaw.Report(workout.SpeedRaw);
             _inclineRaw.Report(workout.Incline);
         }
+        _workoutActive = status is FitShowStatus.Running or FitShowStatus.Paused && HasWorkoutData(body);
 
         RaiseData(TranslateData(frame));
         RaiseState(status switch
@@ -245,7 +286,10 @@ public class FitShowTreadmillService(ILogger<FitShowTreadmillService> logger, Ap
             _maxSpeedRaw = frame[3];
             _minSpeedRaw = frame[4];
             if (frame.Length == 8)
+            {
                 _imperial = frame[5] != 0;
+                _unitKnown = true;
+            }
         }
         else
         {
@@ -275,6 +319,8 @@ public class FitShowTreadmillService(ILogger<FitShowTreadmillService> logger, Ap
             _supportsPause = (frame[5] & 0x02) != 0;
         }
 
+        // A reply without flags leaves the unit at km/h.
+        _unitKnown = true;
         _inclineRangeKnown = true;
         _minIncline = min;
         _maxIncline = Math.Max(min, max);
@@ -296,9 +342,10 @@ public class FitShowTreadmillService(ILogger<FitShowTreadmillService> logger, Ap
     /// <summary>Returns the status payload ('Q' onwards) of a valid status frame, or null.</summary>
     private static byte[]? StatusBody(byte[] frame) => Body(frame) is [StatusCommand, _, ..] body ? body : null;
 
-    // Workout fields are sent while running, stopping, paused and at the end.
+    // Workout fields are sent while running, stopping, paused and at the end. Until the speed range is known, only a
+    // body too short for a two-byte speed can be read.
     private bool HasWorkoutData(byte[] body) =>
-        body.Length >= StatusDataLength + (_wideSpeed ? 1 : 0) &&
+        (_speedRangeKnown ? body.Length >= StatusDataLength + (_wideSpeed ? 1 : 0) : body.Length == StatusDataLength) &&
         (FitShowStatus)body[1] is FitShowStatus.End or FitShowStatus.Running or FitShowStatus.Stopping or FitShowStatus.Paused;
 
     /// <summary>
