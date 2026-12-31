@@ -13,7 +13,7 @@
         <ImplicitUsings>enable</ImplicitUsings>
         <PublishSingleFile>true</PublishSingleFile>
         <ApplicationIcon>Assets\icon.ico</ApplicationIcon>
-        <Version>2.2.0</Version>
+        <Version>2.3.0</Version>
     </PropertyGroup>
     <PropertyGroup>
         <ServerGarbageCollection>false</ServerGarbageCollection>
