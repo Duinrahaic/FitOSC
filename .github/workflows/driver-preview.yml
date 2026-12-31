@@ -48,6 +48,7 @@ jobs:
             'driver/wahoo-kickr-run' = 'Wahoo-KICKR-RUN'
             'driver/es-linker'       = 'ES-Linker'
             'driver/sperax'          = 'Sperax'
+            'driver/pitpat'          = 'PitPat'
           }
           $driver = $drivers[$env:BRANCH]
           if (-not $driver) {
