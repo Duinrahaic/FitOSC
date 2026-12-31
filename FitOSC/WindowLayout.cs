@@ -22,6 +22,10 @@ internal sealed class WindowLayout
     private int _frameHeightLogical = 0;
     private int _startupContentHeight;
     private int? _resizedContentHeight;
+#if !WINDOWS
+    private int _lastContentWidth;
+    private int _lastContentHeight;
+#endif
 
     public WindowLayout(PhotinoWindow window, ConfigurationService configuration)
     {
@@ -31,6 +35,10 @@ internal sealed class WindowLayout
             MinContentHeight,
             configuration.GetConfiguration().User.WindowHeight ?? BaseContentHeight);
         _startupContentHeight = _preferredContentHeight;
+#if !WINDOWS
+        _lastContentWidth = ContentWidthForHeight(_preferredContentHeight);
+        _lastContentHeight = _preferredContentHeight;
+#endif
     }
 
     public static int ContentWidthForHeight(int contentHeight) =>
@@ -48,6 +56,31 @@ internal sealed class WindowLayout
         if (maxFittingContentWidth is int maxW)
             height = Math.Min(height, (int)Math.Floor(maxW * (double)BaseContentHeight / BaseContentWidth));
         return Math.Max(MinContentHeight, height);
+    }
+
+    internal static int ResolveAspectHeight(int width, int height, int previousWidth, int previousHeight)
+    {
+        var dw = Math.Abs(width - previousWidth);
+        var dh = Math.Abs(height - previousHeight);
+
+        int targetHeight;
+        if (dw > 0 && dh == 0)
+        {
+            targetHeight = ContentHeightForWidth(Math.Max(MinContentWidth, width));
+        }
+        else if (dh > 0 && dw == 0)
+        {
+            targetHeight = Math.Max(MinContentHeight, height);
+        }
+        else
+        {
+            double aw = BaseContentWidth;
+            double ah = BaseContentHeight;
+            var unit = (width * aw + height * ah) / (aw * aw + ah * ah);
+            targetHeight = (int)Math.Round(unit * ah);
+        }
+
+        return Math.Max(MinContentHeight, targetHeight);
     }
 
     public void Configure()
@@ -74,9 +107,16 @@ internal sealed class WindowLayout
 #else
         var (maxW, maxH) = GetLinuxAvailableContentSize();
         _startupContentHeight = ClampStartupHeight(_preferredContentHeight, maxW, maxH);
+        var startupWidth = ContentWidthForHeight(_startupContentHeight);
+        _lastContentWidth = startupWidth;
+        _lastContentHeight = _startupContentHeight;
+
         _window.SetMinSize(MinContentWidth, MinContentHeight);
+        LinuxWindow.ApplyAspectRatioHints(
+            _window, BaseContentWidth, BaseContentHeight, MinContentWidth, MinContentHeight);
+
         if (_startupContentHeight != _preferredContentHeight)
-            _window.SetSize(ContentWidthForHeight(_startupContentHeight), _startupContentHeight);
+            _window.SetSize(startupWidth, _startupContentHeight);
 #endif
         _initialized = true;
     }
@@ -89,8 +129,34 @@ internal sealed class WindowLayout
         if (e.Height <= _frameHeightLogical)
             return;
 
-        var contentHeight = Math.Max(MinContentHeight, e.Height - _frameHeightLogical);
+#if !WINDOWS
+        if (e.Width <= 0)
+            return;
 
+        // Enforce 7:8 even when a Wayland compositor or window manager ignores GTK's aspect-ratio geometry hints.
+        var expectedWidth = ContentWidthForHeight(Math.Max(MinContentHeight, e.Height));
+        if (e.Width < MinContentWidth || e.Height < MinContentHeight || Math.Abs(e.Width - expectedWidth) > 2)
+        {
+            var targetHeight = ResolveAspectHeight(e.Width, e.Height, _lastContentWidth, _lastContentHeight);
+            var targetWidth = ContentWidthForHeight(targetHeight);
+            _lastContentWidth = targetWidth;
+            _lastContentHeight = targetHeight;
+            RecordUserResize(targetHeight);
+            if (targetWidth != e.Width || targetHeight != e.Height)
+                _window.SetSize(targetWidth, targetHeight);
+            return;
+        }
+
+        _lastContentWidth = e.Width;
+        _lastContentHeight = e.Height;
+#endif
+
+        var contentHeight = Math.Max(MinContentHeight, e.Height - _frameHeightLogical);
+        RecordUserResize(contentHeight);
+    }
+
+    private void RecordUserResize(int contentHeight)
+    {
         // Ignore small rounding drift (such as moving across monitors with different DPIs) unless the user has resized.
         if (_resizedContentHeight is null && Math.Abs(contentHeight - _startupContentHeight) <= 2)
             return;
