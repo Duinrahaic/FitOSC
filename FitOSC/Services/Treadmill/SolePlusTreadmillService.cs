@@ -18,7 +18,7 @@ public class SolePlusTreadmillService(ILogger<SolePlusTreadmillService> logger, 
     // Sole consoles that send only speed keep their packets shorter than this.
     private const int SpeedOnlyLength = 10;
 
-    // An F63 leaves FTMS commands unanswered and its speed unchanged.
+    // One F63 left FTMS commands unanswered and its speed unchanged; another obeyed start and pause.
     protected override TreadmillCommands Commands => TreadmillCommands.None;
 
     public override TreadmillTelemetry TranslateData(byte[] data)

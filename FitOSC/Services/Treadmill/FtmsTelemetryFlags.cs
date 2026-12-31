@@ -48,6 +48,12 @@ public class FtmsTelemetryFlags
     public int PosRemainingTime { get; private set; } = -1;
     public int PosForceBelt { get; private set; } = -1;
 
+    /// <summary>
+    /// Pace is a uint8, as FTMS first defined it, not the uint16 of seconds per 500 m that replaced it. Its value is not
+    /// used: a Sole F63 sends 0.01 km/min steps where the definition says 0.1.
+    /// </summary>
+    public bool HasOneBytePace { get; }
+
     /// <summary>Number of bytes the flags say the packet contains.</summary>
     public int Length { get; }
 
@@ -57,7 +63,6 @@ public class FtmsTelemetryFlags
             throw new ArgumentException("Invalid FTMS data — must contain at least 2 bytes for flags.");
 
         ushort flags = BitConverter.ToUInt16(data, 0);
-        int pos = 2; // after flags
 
         // Assign presence flags
         HasInsSpeed = (flags & (1 << BitMoreData)) == 0;
@@ -74,22 +79,37 @@ public class FtmsTelemetryFlags
         HasRemainingTime = (flags & (1 << BitRemainingTime)) != 0;
         HasForceBelt = (flags & (1 << BitForceBelt)) != 0;
 
-        // Calculate and assign byte positions
+        // The flags do not say which pace format the machine uses, but the packet's length does.
+        Length = AssignPositions(paceSize: 2);
+        int paceFields = (HasInsPace ? 1 : 0) + (HasAvgPace ? 1 : 0);
+        if (paceFields > 0 && data.Length == Length - paceFields)
+        {
+            HasOneBytePace = true;
+            Length = AssignPositions(paceSize: 1);
+        }
+    }
+
+    /// <summary>Assigns the byte offset of every field present and returns the packet length they add up to.</summary>
+    private int AssignPositions(int paceSize)
+    {
+        int pos = 2; // after flags
+
         PosInsSpeed = HasInsSpeed ? pos : -1; pos += HasInsSpeed ? 2 : 0; // uint16
         PosAvgSpeed = HasAvgSpeed ? pos : -1; pos += HasAvgSpeed ? 2 : 0; // uint16
         PosTotDistance = HasTotDistance ? pos : -1; pos += HasTotDistance ? 3 : 0; // uint24
         PosInclination = HasInclination ? pos : -1; pos += HasInclination ? 4 : 0; // sint16 incline + sint16 ramp angle
         PosElevGain = HasElevGain ? pos : -1; pos += HasElevGain ? 4 : 0; // uint16 positive + uint16 negative
-        PosInsPace = HasInsPace ? pos : -1; pos += HasInsPace ? 2 : 0; // uint16
-        PosAvgPace = HasAvgPace ? pos : -1; pos += HasAvgPace ? 2 : 0; // uint16
+        PosInsPace = HasInsPace ? pos : -1; pos += HasInsPace ? paceSize : 0;
+        PosAvgPace = HasAvgPace ? pos : -1; pos += HasAvgPace ? paceSize : 0;
         PosKcal = HasKcal ? pos : -1; pos += HasKcal ? 5 : 0; // uint16 total + uint16 per hour + uint8 per minute
         PosHR = HasHR ? pos : -1; pos += HasHR ? 1 : 0; // uint8
         PosMET = HasMET ? pos : -1; pos += HasMET ? 1 : 0; // uint8
         PosElapsedTime = HasElapsedTime ? pos : -1; pos += HasElapsedTime ? 2 : 0; // uint16
         PosRemainingTime = HasRemainingTime ? pos : -1; pos += HasRemainingTime ? 2 : 0; // uint16
         PosForceBelt = HasForceBelt ? pos : -1; pos += HasForceBelt ? 4 : 0; // sint16 force + sint16 power
-        Length = pos;
+        return pos;
     }
+
     // ---- Debugging convenience ----
     public override string ToString()
     {

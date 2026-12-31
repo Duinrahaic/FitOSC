@@ -2,7 +2,7 @@
 
 Treadmill Type: **Sole+**. Shared steps (build, connecting, evidence, reconnect) are in [README.md](README.md).
 
-Status: not tested on hardware by FitOSC. The packets below were recorded from one F63; other models and firmware may
+Status: not tested on hardware by FitOSC. The packets below were recorded from two F63s; other models and firmware may
 differ.
 
 ## What the driver does
@@ -10,9 +10,13 @@ differ.
 Basis: the Sole+ app, which uses the standard Fitness Machine service `00001826-…`.
 
 - Reads Treadmill Data (`2acd`) only. It never writes to the treadmill.
-- An F63 alternates two 4-byte packets: `01-01-00-00` without speed, and `00-01-64-00` with speed (`64-00` is
+- One F63 alternates two 4-byte packets: `01-01-00-00` without speed, and `00-01-64-00` with speed (`64-00` is
   1.00 km/h). Both say they carry heart rate, but the one with speed leaves it out, so heart rate is ignored in packets
   under 10 bytes without elapsed time. **FTMS (Generic)** drops the speed packet as malformed and shows no speed.
+- Another F63 (firmware `221124V101`) sends everything in one 24-byte packet, or 26 bytes with remaining time. In
+  `BC-05-41-01-06-00-00-00-00-00-00-00-00-00-00-05-00-00-00-00-00-00-0A-00`, `41-01` is 3.21 km/h, `06-00-00` is 6 m and
+  `0A-00` is 10 s. Its pace (`05`) is one byte instead of two, so FitOSC reads it by the packet's length and works pace
+  out from speed.
 - Offers no controls. Start, stop, speed and incline stay on the console.
 
 | Value | Source | Shown as |
@@ -21,7 +25,7 @@ Basis: the Sole+ app, which uses the standard Fitness Machine service `00001826-
 | Pace | derived from speed | min/km (or min/mile) |
 | State | running while the speed is above 0 | Debug tab |
 
-Incline, distance, elapsed time and calories appear only if the treadmill sends them; the recorded F63 does not.
+Incline, distance, elapsed time and calories appear only if the treadmill sends them; the second F63 does.
 
 ## Checklist
 

@@ -377,8 +377,8 @@ public class FTMSTreadmillService(ILogger logger, AppStateService appState, Base
                 BitConverter.ToUInt16(data, flags.PosElevGain) / 10.0m;
         }
 
-        // Instantaneous Pace (uint16, seconds per 500 m), published as seconds per km
-        if (flags.HasInsPace)
+        // Instantaneous Pace (uint16, seconds per 500 m), published as seconds per km; otherwise worked out from speed
+        if (flags.HasInsPace && !flags.HasOneBytePace)
         {
             td.Values[TreadmillTelemetryProperty.InstantaneousPace].Enabled = true;
             td.Values[TreadmillTelemetryProperty.InstantaneousPace].Value =
@@ -394,7 +394,7 @@ public class FTMSTreadmillService(ILogger logger, AppStateService appState, Base
         }
 
         // Average Pace (uint16, seconds per 500 m), published as seconds per km
-        if (flags.HasAvgPace)
+        if (flags.HasAvgPace && !flags.HasOneBytePace)
         {
             td.Values[TreadmillTelemetryProperty.AveragePace].Enabled = true;
             td.Values[TreadmillTelemetryProperty.AveragePace].Value =
