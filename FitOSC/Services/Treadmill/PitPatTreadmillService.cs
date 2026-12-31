@@ -74,7 +74,14 @@ public class PitPatTreadmillService(ILogger<PitPatTreadmillService> logger, AppS
     // Set by pause or stop until the belt is started again, so no queued speed or incline restarts it.
     private volatile bool _halted;
 
-    // Speed (km/h) and incline waiting for the belt to run.
+    // A start on the console lifts the halt, but only once this long has passed: a report sent before the pause or stop
+    // can still arrive after it.
+    private static readonly TimeSpan HaltSettleTime = TimeSpan.FromSeconds(3);
+    private const long HaltNotSent = long.MaxValue;
+    private long _haltedAt;
+    private bool _restarted;
+
+    // Speed (km/h) and incline waiting for the belt to run. The gate also guards the halt.
     private readonly object _heldGate = new();
     private decimal? _heldSpeed;
     private decimal? _heldIncline;
@@ -106,8 +113,11 @@ public class PitPatTreadmillService(ILogger<PitPatTreadmillService> logger, AppS
         _state = UnknownState;
         _error = 0;
         _lastRejection = null;
-        _halted = false;
-        ClearHeld();
+        lock (_heldGate)
+        {
+            (_halted, _restarted) = (false, false);
+            (_heldSpeed, _heldIncline) = (null, null);
+        }
         _packetNumber = 0;
         _speed.Reset();
         _incline.Reset();
@@ -121,8 +131,9 @@ public class PitPatTreadmillService(ILogger<PitPatTreadmillService> logger, AppS
         if (IsActive(_state) && !_halted)
             return Task.CompletedTask;
 
-        _halted = false;
-        return SendAsync(RunFrame(RunCommand, MinSpeedTenths, _incline.Value, StartRamp));
+        lock (_heldGate)
+            _halted = false;
+        return SendStartAsync();
     }
 
     public override Task PauseAsync() => HaltAsync(RunFrame(PauseCommand, _speed.Value, _incline.Value, Ramp));
@@ -150,17 +161,35 @@ public class PitPatTreadmillService(ILogger<PitPatTreadmillService> logger, AppS
         return Task.CompletedTask;
     }
 
-    private Task HaltAsync(byte[] frame)
-    {
-        _halted = true;
-        ClearHeld();
-        return SendAsync(frame);
-    }
-
-    private void ClearHeld()
+    private async Task HaltAsync(byte[] frame)
     {
         lock (_heldGate)
+        {
+            (_halted, _haltedAt, _restarted) = (true, HaltNotSent, false);
             (_heldSpeed, _heldIncline) = (null, null);
+        }
+        await SendAsync(frame);
+        lock (_heldGate)
+            _haltedAt = Environment.TickCount64;
+    }
+
+    private async Task SendStartAsync()
+    {
+        if (!await EnterWriteGateAsync())
+            return;
+
+        try
+        {
+            // A pause or stop asked for while this start waited wins.
+            if (_halted)
+                return;
+            _speed.Command(MinSpeedTenths);
+            await WriteFrameAsync(RunFrame(RunCommand, MinSpeedTenths, _incline.Value, StartRamp));
+        }
+        finally
+        {
+            _writeGate.Release();
+        }
     }
 
     /// <summary>
@@ -319,6 +348,7 @@ public class PitPatTreadmillService(ILogger<PitPatTreadmillService> logger, AppS
         }
 
         HandleState(StateOf(frame));
+        LiftHaltAfterRestart();
 
         // The target, so an incline change while the belt is still speeding up keeps the speed that was asked for.
         _speed.Report(ToByte(BinaryPrimitives.ReadUInt16BigEndian(frame.AsSpan(5)) / (decimal)FrameUnitsPerTenth));
@@ -361,9 +391,8 @@ public class PitPatTreadmillService(ILogger<PitPatTreadmillService> logger, AppS
         _state = state;
         Logger.LogInformation("PitPat treadmill state {State}", (BeltState)state);
 
-        // A belt that starts again, from FitOSC or the console, takes speed and incline again.
-        if (IsActive(state) && !IsActive(previous))
-            _halted = false;
+        lock (_heldGate)
+            _restarted = IsActive(state) && (_restarted || !IsActive(previous));
 
         RaiseState(state switch
         {
@@ -371,6 +400,17 @@ public class PitPatTreadmillService(ILogger<PitPatTreadmillService> logger, AppS
             (int)BeltState.Paused => TreadmillState.Paused,
             _ => TreadmillState.Stopped
         });
+    }
+
+    /// <summary>Lets speed and incline through again once the belt was started on the console after a pause or stop.</summary>
+    private void LiftHaltAfterRestart()
+    {
+        lock (_heldGate)
+        {
+            if (_halted && _restarted && _haltedAt != HaltNotSent
+                && Environment.TickCount64 - _haltedAt >= HaltSettleTime.TotalMilliseconds)
+                _halted = false;
+        }
     }
 
     public override TreadmillTelemetry TranslateData(byte[] data)
