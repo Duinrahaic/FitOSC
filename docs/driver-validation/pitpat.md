@@ -3,8 +3,10 @@
 Treadmill Type: **PitPat (Experimental)**. Shared steps (build, connecting, evidence, reconnect) are in
 [README.md](README.md).
 
-Status: checked against a simulated treadmill only. No real treadmill has run it yet. The first tester has a DeerRun
-CT05 2-in-1, which advertises as `PitPat-T01`.
+Status: tested once on a DeerRun CT05 2-in-1 (`PitPat-T01`, service `ffff`, type 6, firmware 24, console in miles),
+2026-12-31. Connect, START, speeds from 1.2 to 4.2 km/h, PAUSE, resume and STOP worked from FitOSC, and the connection
+held for about 10 minutes. Still open: line 3, a speed set while paused or stopped, starting and stopping on the console,
+and line 7.
 
 ## What the driver does
 
