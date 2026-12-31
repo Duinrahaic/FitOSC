@@ -3,7 +3,9 @@
 Treadmill Type: **FitShow (Experimental)**. Shared steps (build, connecting, evidence, reconnect) are in
 [README.md](README.md).
 
-Status: not yet tested on hardware.
+Status: tested by its owner on a Walkpad Pro (FS-BT-C1 module, no incline) on 2026-12-31; connecting, readings, start,
+speed, pause, resume, stop and reconnecting work. While paused, this treadmill does not report the paused status, so
+FitOSC still reads it as running at the last speed. Incline, two-byte speed and mph are not tested.
 
 ## What the driver does
 
