@@ -41,6 +41,9 @@ public class TreadmillManager(ILoggerFactory loggerFactory, AppStateService appS
     private const int ConnectAttempts = 3;
     private static readonly TimeSpan ConnectRetryDelay = TimeSpan.FromSeconds(1);
 
+    // A Bluetooth stack that stalls while releasing a treadmill must not hold the session lock.
+    private static readonly TimeSpan RetireTimeout = TimeSpan.FromSeconds(10);
+
     // A dropped treadmill usually comes back within seconds, so reconnecting starts at once and backs off only a little.
     private static readonly TimeSpan FirstReconnectDelay = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan MaxReconnectDelay = TimeSpan.FromSeconds(5);
@@ -97,8 +100,14 @@ public class TreadmillManager(ILoggerFactory loggerFactory, AppStateService appS
     /// <param name="deviceName">The advertised BLE device name to connect to.</param>
     /// <param name="type">The treadmill type (default is FTMS).</param>
     /// <param name="connection">How to reach the treadmill; the saved connection when null.</param>
-    public async Task ConnectAsync(string deviceName, TreadmillType type = TreadmillType.FTMS,
-        BluetoothConnectionSettings? connection = null)
+    /// <remarks>
+    /// Runs on the thread pool, as <see cref="DisconnectAsync"/> does: a Bluetooth call that blocks its thread would
+    /// otherwise freeze the window, and with it the connection timeout.
+    /// </remarks>
+    public Task ConnectAsync(string deviceName, TreadmillType type = TreadmillType.FTMS,
+        BluetoothConnectionSettings? connection = null) => Task.Run(() => ConnectSessionAsync(deviceName, type, connection));
+
+    private async Task ConnectSessionAsync(string deviceName, TreadmillType type, BluetoothConnectionSettings? connection)
     {
         BluetoothConnectionSettings settings;
         try
@@ -435,7 +444,7 @@ public class TreadmillManager(ILoggerFactory loggerFactory, AppStateService appS
 
         try
         {
-            await active.DisposeAsync();
+            await Task.Run(() => active.DisposeAsync().AsTask()).WaitAsync(RetireTimeout);
         }
         catch (Exception ex)
         {
@@ -615,7 +624,9 @@ public class TreadmillManager(ILoggerFactory loggerFactory, AppStateService appS
     /// <summary>
     /// Disconnects from the current treadmill and clears the active service.
     /// </summary>
-    public async Task DisconnectAsync()
+    public Task DisconnectAsync() => Task.Run(DisconnectSessionAsync);
+
+    private async Task DisconnectSessionAsync()
     {
         // Stop an in-flight connect or reconnect rather than waiting for it to finish.
         _session?.Cancel();
