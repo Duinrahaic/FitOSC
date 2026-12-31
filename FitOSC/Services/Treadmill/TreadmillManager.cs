@@ -100,14 +100,8 @@ public class TreadmillManager(ILoggerFactory loggerFactory, AppStateService appS
     /// <param name="deviceName">The advertised BLE device name to connect to.</param>
     /// <param name="type">The treadmill type (default is FTMS).</param>
     /// <param name="connection">How to reach the treadmill; the saved connection when null.</param>
-    /// <remarks>
-    /// Runs on the thread pool, as <see cref="DisconnectAsync"/> does: a Bluetooth call that blocks its thread would
-    /// otherwise freeze the window, and with it the connection timeout.
-    /// </remarks>
-    public Task ConnectAsync(string deviceName, TreadmillType type = TreadmillType.FTMS,
-        BluetoothConnectionSettings? connection = null) => Task.Run(() => ConnectSessionAsync(deviceName, type, connection));
-
-    private async Task ConnectSessionAsync(string deviceName, TreadmillType type, BluetoothConnectionSettings? connection)
+    public async Task ConnectAsync(string deviceName, TreadmillType type = TreadmillType.FTMS,
+        BluetoothConnectionSettings? connection = null)
     {
         BluetoothConnectionSettings settings;
         try
@@ -264,15 +258,19 @@ public class TreadmillManager(ILoggerFactory loggerFactory, AppStateService appS
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(session);
         timeout.CancelAfter(ConnectionTimeout);
 
+        // The driver runs on the thread pool with a token of its own, so a Bluetooth call that blocks its thread, even
+        // while being cancelled, freezes neither the window nor the timeout.
+        var attempt = new CancellationTokenSource();
+
         var started = Stopwatch.GetTimestamp();
         (ConnectionStatus Status, string? Reason) result;
         _relayFailure = null;
         try
         {
             // Bounded here too, so a driver step that ignores the token cannot hold the session lock past the timeout.
-            if (await service.ConnectAsync(deviceName, timeout.Token).WaitAsync(timeout.Token))
+            if (await Task.Run(() => service.ConnectAsync(deviceName, attempt.Token)).WaitAsync(timeout.Token))
             {
-                await service.RequestControlAsync().WaitAsync(timeout.Token);
+                await Task.Run(service.RequestControlAsync).WaitAsync(timeout.Token);
                 if (service.IsConnected)
                 {
                     _logger.LogInformation("Attempt for {Device} connected in {Elapsed:F1} s", deviceName,
@@ -304,6 +302,7 @@ public class TreadmillManager(ILoggerFactory loggerFactory, AppStateService appS
 
         _logger.LogWarning("Attempt for {Device} failed after {Elapsed:F1} s: {Status} ({Reason})", deviceName,
             Stopwatch.GetElapsedTime(started).TotalSeconds, result.Status, result.Reason ?? "cancelled");
+        _ = attempt.CancelAsync();
         await RetireActiveAsync();
         return result;
     }
@@ -624,9 +623,7 @@ public class TreadmillManager(ILoggerFactory loggerFactory, AppStateService appS
     /// <summary>
     /// Disconnects from the current treadmill and clears the active service.
     /// </summary>
-    public Task DisconnectAsync() => Task.Run(DisconnectSessionAsync);
-
-    private async Task DisconnectSessionAsync()
+    public async Task DisconnectAsync()
     {
         // Stop an in-flight connect or reconnect rather than waiting for it to finish.
         _session?.Cancel();
