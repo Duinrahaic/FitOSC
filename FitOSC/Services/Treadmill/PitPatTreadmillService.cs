@@ -74,11 +74,13 @@ public class PitPatTreadmillService(ILogger<PitPatTreadmillService> logger, AppS
     // Set by pause or stop until the belt is started again, so no queued speed or incline restarts it.
     private volatile bool _halted;
 
-    // A start on the console lifts the halt once steady reports have shown the belt active for this long. Reports from
-    // before the pause or stop can arrive after it, however late, but then in a burst that ends with it halted.
+    // A start on the console lifts the halt: the belt reports itself halted after the pause or stop, then active in steady
+    // reports for this long. Reports from before the pause or stop can arrive after it, however late, but then in a burst
+    // that ends with it halted.
     private static readonly TimeSpan RestartConfirmTime = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan SteadyReportGap = TimeSpan.FromSeconds(1.5);
     private bool _haltSent;
+    private bool _haltReported;
     private long? _restartedAt;
     private long _reportedAt;
 
@@ -166,7 +168,7 @@ public class PitPatTreadmillService(ILogger<PitPatTreadmillService> logger, AppS
     {
         lock (_heldGate)
         {
-            (_halted, _haltSent, _restartedAt) = (true, false, null);
+            (_halted, _haltSent, _haltReported, _restartedAt) = (true, false, false, null);
             (_heldSpeed, _heldIncline) = (null, null);
         }
         await SendAsync(frame);
@@ -348,9 +350,8 @@ public class PitPatTreadmillService(ILogger<PitPatTreadmillService> logger, AppS
             Logger.LogWarning("PitPat treadmill error code {Error}", _error);
         }
 
-        var wasActive = IsActive(_state);
         HandleState(StateOf(frame));
-        LiftHaltAfterRestart(wasActive);
+        LiftHaltAfterRestart();
 
         // The target, so an incline change while the belt is still speeding up keeps the speed that was asked for.
         _speed.Report(ToByte(BinaryPrimitives.ReadUInt16BigEndian(frame.AsSpan(5)) / (decimal)FrameUnitsPerTenth));
@@ -401,7 +402,7 @@ public class PitPatTreadmillService(ILogger<PitPatTreadmillService> logger, AppS
     }
 
     /// <summary>Lets speed and incline through again once the belt was started on the console after a pause or stop.</summary>
-    private void LiftHaltAfterRestart(bool wasActive)
+    private void LiftHaltAfterRestart()
     {
         var now = Environment.TickCount64;
         var steady = now - _reportedAt <= SteadyReportGap.TotalMilliseconds;
@@ -409,9 +410,12 @@ public class PitPatTreadmillService(ILogger<PitPatTreadmillService> logger, AppS
 
         lock (_heldGate)
         {
-            if (!_halted || !_haltSent || !IsActive(_state))
-                _restartedAt = null;
-            else if (!wasActive || (_restartedAt != null && !steady))
+            if (!_halted || !_haltSent)
+                return;
+
+            if (!IsActive(_state))
+                (_haltReported, _restartedAt) = (true, null);
+            else if (_haltReported && (_restartedAt == null || !steady))
                 _restartedAt = now;
             else if (now - _restartedAt >= RestartConfirmTime.TotalMilliseconds)
                 _halted = false;
