@@ -74,6 +74,9 @@ public class PitPatTreadmillService(ILogger<PitPatTreadmillService> logger, AppS
     // Set by pause or stop until the belt is started again, so no queued speed or incline restarts it.
     private volatile bool _halted;
 
+    // Counts pauses and stops, so a speed whose write failed is not kept past one, even when the belt was started since.
+    private int _halts;
+
     // A start on the console lifts the halt: the belt reports itself halted after the pause or stop, then active in steady
     // reports for this long. Reports from before the pause or stop can arrive after it, however late, but then in a burst
     // that ends with it halted.
@@ -168,6 +171,7 @@ public class PitPatTreadmillService(ILogger<PitPatTreadmillService> logger, AppS
     {
         lock (_heldGate)
         {
+            _halts++;
             (_halted, _haltSent, _haltReported, _restartedAt) = (true, false, false, null);
             (_heldSpeed, _heldIncline) = (null, null);
         }
@@ -207,6 +211,7 @@ public class PitPatTreadmillService(ILogger<PitPatTreadmillService> logger, AppS
         try
         {
             decimal? speed, incline;
+            int halts;
             lock (_heldGate)
             {
                 (speed, incline) = (_heldSpeed, _heldIncline);
@@ -218,6 +223,7 @@ public class PitPatTreadmillService(ILogger<PitPatTreadmillService> logger, AppS
                     return;
                 }
                 (_heldSpeed, _heldIncline) = (null, null);
+                halts = _halts;
             }
 
             var tenths = Math.Clamp(speed is { } kph ? ToByte(kph * 10) : _speed.Value, MinSpeedTenths, MaxSpeedTenths);
@@ -230,7 +236,7 @@ public class PitPatTreadmillService(ILogger<PitPatTreadmillService> logger, AppS
 
             lock (_heldGate)
             {
-                if (_halted)
+                if (_halts != halts)
                     return;
                 _heldSpeed ??= speed;
                 _heldIncline ??= incline;
