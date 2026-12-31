@@ -142,7 +142,7 @@ public class PitPatTreadmillService(ILogger<PitPatTreadmillService> logger, AppS
         return SendStartAsync();
     }
 
-    public override Task PauseAsync() => HaltAsync(RunFrame(PauseCommand, _speed.Value, _incline.Value, Ramp));
+    public override Task PauseAsync() => HaltAsync(RunFrame(PauseCommand, (byte)_speed.Value, (byte)_incline.Value, Ramp));
 
     public override Task StopAsync() => HaltAsync(RunFrame(StopCommand, 0, 0, Ramp));
 
@@ -191,7 +191,7 @@ public class PitPatTreadmillService(ILogger<PitPatTreadmillService> logger, AppS
             if (_halted)
                 return;
             _speed.Command(MinSpeedTenths);
-            await WriteFrameAsync(RunFrame(RunCommand, MinSpeedTenths, _incline.Value, StartRamp));
+            await WriteFrameAsync(RunFrame(RunCommand, MinSpeedTenths, (byte)_incline.Value, StartRamp));
         }
         finally
         {
@@ -226,8 +226,8 @@ public class PitPatTreadmillService(ILogger<PitPatTreadmillService> logger, AppS
                 halts = _halts;
             }
 
-            var tenths = Math.Clamp(speed is { } kph ? ToByte(kph * 10) : _speed.Value, MinSpeedTenths, MaxSpeedTenths);
-            var level = incline is { } target ? Math.Min(ToByte(target), MaxIncline) : _incline.Value;
+            var tenths = Math.Clamp(speed is { } kph ? ToByte(kph * 10) : (byte)_speed.Value, MinSpeedTenths, MaxSpeedTenths);
+            var level = incline is { } target ? Math.Min(ToByte(target), MaxIncline) : (byte)_incline.Value;
             _speed.Command(tenths);
             _incline.Command(level);
             Logger.LogInformation("Setting PitPat speed {Speed:F1} km/h, incline {Incline}", tenths / 10m, level);

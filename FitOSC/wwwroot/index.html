@@ -17,6 +17,17 @@
 </div>
 
 <script>
+    // Scale the 700x800 dashboard proportionally with the window size so every control keeps its aspect ratio.
+    window.fitOscScale = 1;
+    window.applyAppScale = function () {
+        const scale = Math.min(window.innerWidth / 700, window.innerHeight / 800);
+        if (!Number.isFinite(scale) || scale <= 0) return;
+        window.fitOscScale = scale;
+        document.documentElement.style.zoom = String(scale);
+    };
+    window.applyAppScale();
+    window.addEventListener('resize', window.applyAppScale);
+
     // Local WebView schemes do not always expose navigator.clipboard.
     window.copyText = function (text) {
         const input = document.createElement('textarea');

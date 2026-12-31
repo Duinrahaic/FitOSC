@@ -22,8 +22,8 @@
   --settings-focus: 0 0 0 2px #161616, 0 0 0 4px #64b5f6;
 
   box-sizing: border-box;
-  width: min(700px, calc(100vw - 16px));
-  height: min(760px, calc(100vh - 16px));
+  width: min(700px, calc(100% - 16px));
+  height: min(760px, calc(100% - 16px));
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   overflow: hidden;

@@ -141,7 +141,7 @@ public class UrevoTreadmillService(ILogger<UrevoTreadmillService> logger, AppSta
         var tenths = ToTenths(Math.Clamp(speed, _minSpeed, _maxSpeed));
         Logger.LogInformation("Setting UREVO speed: {Speed:F1} km/h", tenths / 10m);
         _speedRaw.Command(tenths);
-        return WriteAsync(Frame(ControlCommand, SetSpeedAndInclineControl, _speedRaw.Value, _inclineRaw.Value));
+        return WriteAsync(Frame(ControlCommand, SetSpeedAndInclineControl, (byte)_speedRaw.Value, (byte)_inclineRaw.Value));
     }
 
     public override Task SetInclineAsync(decimal incline)
@@ -154,7 +154,7 @@ public class UrevoTreadmillService(ILogger<UrevoTreadmillService> logger, AppSta
 
         var target = Math.Clamp(incline, _minIncline, _maxIncline);
         _inclineRaw.Command(ToTenths(Math.Round(target / _inclineIncrement, MidpointRounding.AwayFromZero) * _inclineIncrement));
-        return WriteAsync(Frame(ControlCommand, SetSpeedAndInclineControl, _speedRaw.Value, _inclineRaw.Value));
+        return WriteAsync(Frame(ControlCommand, SetSpeedAndInclineControl, (byte)_speedRaw.Value, (byte)_inclineRaw.Value));
     }
 
     public override Task GetTreadmillConfigurationAsync()
