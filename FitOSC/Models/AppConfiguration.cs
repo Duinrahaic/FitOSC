@@ -188,6 +188,11 @@ public class UserSettings
     /// Whether the user has completed the onboarding wizard.
     /// </summary>
     public bool OnboardingCompleted { get; set; } = false;
+
+    /// <summary>
+    /// Preferred content height of the main window in logical pixels (null uses the default).
+    /// </summary>
+    public int? WindowHeight { get; set; }
 }
 
 public class WebSocketSettings

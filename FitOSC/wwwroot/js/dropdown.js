@@ -19,18 +19,25 @@ export function initialize(root) {
     let lastTyped = 0;
 
     function position() {
+        const scale = window.fitOscScale || 1;
         const rect = trigger.getBoundingClientRect();
+        const left = rect.left / scale;
+        const top = rect.top / scale;
+        const bottom = rect.bottom / scale;
+        const triggerWidth = rect.width / scale;
+        const viewWidth = innerWidth / scale;
+        const viewHeight = innerHeight / scale;
         const gap = 4;
         const margin = 8;
-        const below = Math.max(0, innerHeight - rect.bottom - gap - margin);
-        const above = Math.max(0, rect.top - gap - margin);
-        const width = Math.min(Math.max(rect.width, 190), innerWidth - margin * 2);
+        const below = Math.max(0, viewHeight - bottom - gap - margin);
+        const above = Math.max(0, top - gap - margin);
+        const width = Math.min(Math.max(triggerWidth, 190), viewWidth - margin * 2);
         list.style.width = width + 'px';
-        list.style.left = Math.max(margin, Math.min(rect.left, innerWidth - width - margin)) + 'px';
+        list.style.left = Math.max(margin, Math.min(left, viewWidth - width - margin)) + 'px';
         const desired = Math.min(264, list.scrollHeight);
         const openBelow = below >= desired || below >= above;
         list.style.maxHeight = Math.min(264, openBelow ? below : above) + 'px';
-        list.style.top = (openBelow ? rect.bottom + gap : rect.top - gap - list.offsetHeight) + 'px';
+        list.style.top = (openBelow ? bottom + gap : top - gap - list.offsetHeight) + 'px';
     }
 
     function highlight(option) {
