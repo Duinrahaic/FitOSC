@@ -63,10 +63,6 @@ Each driver tells FitOSC which commands it takes. **START**, **PAUSE**, **STOP**
 `FitOSC.setIncline()` console commands: a command the driver does not take is dropped, with a debug-level log line.
 The checklist says which controls the driver offers; for the rest, use the console or the safety key.
 
-- A treadmill with its own serial protocol takes speed and incline only while it reports the belt running. One set before
-  that is held (log: `Speed and incline will apply once the belt runs`). PAUSE and STOP drop it, and after them it takes
-  START, or 3 s of running after a start on the console, before speed and incline are sent again.
-- A PAUSE or STOP that does not reach the treadmill is sent again; after three failures the session ends and reconnects.
 - Speed and incline targets are limited to the range the treadmill reported. A driver that reports no speed range
   sends the target as it is, within what its protocol can encode.
 - The speed **+** / **-** controls move to the next 0.2 mph mark (0.3 km/h with **Preferred Units** on Metric), never
