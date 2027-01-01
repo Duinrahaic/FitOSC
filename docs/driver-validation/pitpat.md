@@ -19,9 +19,7 @@ in that order. The commands below are shown without the packet header.
 - Sends `6A-05-FD-F8-43` every 500 ms; the treadmill drops a connection that stays silent.
 - START sends 1.0 km/h: `6A-17-00-00-00-00-03-E8-01-<incline>-50-00-04-…`. It does nothing while the belt runs.
 - Speed and incline always go together: `6A-17-00-00-00-00-<speed, 2 bytes>-05-<incline>-50-00-04-…`, speed in
-  0.001 km/h, whatever unit the console shows. Because this command also starts the belt, a speed or incline set while
-  the belt is not running is held until it runs (log: `PitPat speed and incline will apply once the belt runs`). None is
-  sent after PAUSE or STOP until the belt is started again.
+  0.001 km/h, whatever unit the console shows. This command also starts the belt.
 - PAUSE sends the same frame with `02` in place of `04`. STOP sends
   `6A-17-00-00-00-00-00-00-05-00-50-00-00-00-00-00-00-00-00-00-00-42-43`.
 - Logs `PitPat treadmill type …` with the reported type, firmware, maximum speed, incline, console unit and handrail

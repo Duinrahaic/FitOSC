@@ -36,6 +36,7 @@ public partial class EsLinkerTreadmillService(ILogger<EsLinkerTreadmillService> 
     {
         _protocol = ConnectedChannel == EfcChannel ? new EfcProtocol(this) : new EsProtocol(this);
         Logger.LogInformation("EQiSports treadmill speaks the {Protocol} protocol", _protocol.Name);
+        _protocol.ReportBelt();
         return _protocol.OnConnectedAsync();
     }
 
@@ -45,15 +46,16 @@ public partial class EsLinkerTreadmillService(ILogger<EsLinkerTreadmillService> 
 
     protected override void OnNotification(byte[] data) => _protocol?.OnNotification(data);
 
-    public override Task StartAsync() => _protocol?.StartAsync() ?? Task.CompletedTask;
+    protected override Task<bool> SendStartAsync() => _protocol?.SendStartAsync() ?? Task.FromResult(false);
 
-    public override Task PauseAsync() => _protocol?.PauseAsync() ?? Task.CompletedTask;
+    protected override Task<bool> SendPauseAsync() => _protocol?.SendPauseAsync() ?? Task.FromResult(false);
 
-    public override Task StopAsync() => _protocol?.StopAsync() ?? Task.CompletedTask;
+    protected override Task<bool> SendStopAsync() => _protocol?.SendStopAsync() ?? Task.FromResult(false);
 
-    public override Task SetSpeedAsync(decimal speed) => _protocol?.SetSpeedAsync(speed) ?? Task.CompletedTask;
+    protected override bool HasIncline => _protocol?.HasIncline == true;
 
-    public override Task SetInclineAsync(decimal incline) => _protocol?.SetInclineAsync(incline) ?? Task.CompletedTask;
+    protected override Task<bool> SendTargetsAsync(decimal? speed, decimal? incline) =>
+        _protocol?.SendTargetsAsync(speed, incline) ?? Task.FromResult(false);
 
     public override Task GetTreadmillConfigurationAsync()
     {
@@ -94,6 +96,7 @@ public partial class EsLinkerTreadmillService(ILogger<EsLinkerTreadmillService> 
 
         private bool _imperial;
         private EqiStatus _status;
+        private bool _statusKnown;
         private byte _speedRaw;
         private byte _inclineRaw;
         private int _heartRate;
@@ -139,32 +142,37 @@ public partial class EsLinkerTreadmillService(ILogger<EsLinkerTreadmillService> 
 
         protected abstract byte[] InclineFrame(byte percent);
 
-        public Task StartAsync() => Write(StartFrame(_status is EqiStatus.Paused or EqiStatus.Pausing));
+        public Task<bool> SendStartAsync() => Write(StartFrame(_status is EqiStatus.Paused or EqiStatus.Pausing));
 
         // Only offered while PauseSupported is set.
-        public Task PauseAsync() => Write(PauseFrame());
+        public Task<bool> SendPauseAsync() => Write(PauseFrame());
 
-        public Task StopAsync() => Write(StopFrame());
+        public Task<bool> SendStopAsync() => Write(StopFrame());
 
-        public Task SetSpeedAsync(decimal speed)
+        public bool HasIncline => _maxIncline > _minIncline;
+
+        public async Task<bool> SendTargetsAsync(decimal? speed, decimal? incline)
         {
-            var raw = Math.Clamp(ToRawSpeed(speed), _minSpeedRaw, _maxSpeedRaw);
-            Logger.LogInformation("Setting {Protocol} speed: {Speed:F1} km/h", Name, FromRawSpeed(raw));
-            return Write(SpeedFrame(raw));
-        }
-
-        public Task SetInclineAsync(decimal incline)
-        {
-            if (_maxIncline <= _minIncline)
+            if (speed is { } kph)
             {
-                Logger.LogInformation("This {Protocol} treadmill has no incline control", Name);
-                return Task.CompletedTask;
+                var raw = Math.Clamp(ToRawSpeed(kph), _minSpeedRaw, _maxSpeedRaw);
+                Logger.LogInformation("Setting {Protocol} speed: {Speed:F1} km/h", Name, FromRawSpeed(raw));
+                if (!await Write(SpeedFrame(raw)))
+                    return false;
             }
 
             // Whole percent, rounded half up as the app's BigDecimal HALF_UP does.
-            var percent = Math.Round(incline, MidpointRounding.AwayFromZero);
-            return Write(InclineFrame((byte)Math.Clamp(percent, _minIncline, _maxIncline)));
+            return incline is not { } percent || await Write(InclineFrame(
+                (byte)Math.Clamp(Math.Round(percent, MidpointRounding.AwayFromZero), _minIncline, _maxIncline)));
         }
+
+        /// <summary>
+        /// Reports the belt from the last status. ES Linker sends one only when it changes, so until the first a belt may
+        /// already run and takes speed.
+        /// </summary>
+        public void ReportBelt() => service.ReportBelt(
+            active: _status is EqiStatus.PreWorkout or EqiStatus.Running,
+            running: !_statusKnown || _status == EqiStatus.Running);
 
         // One raw step is 0.1 of the treadmill's unit: 0.1 km/h, or 0.1 mph in imperial mode.
         public void PublishConfiguration() =>
@@ -202,7 +210,7 @@ public partial class EsLinkerTreadmillService(ILogger<EsLinkerTreadmillService> 
             return telemetry;
         }
 
-        protected Task Write(byte[] frame) => service.WriteAsync(frame);
+        protected Task<bool> Write(byte[] frame) => service.WriteAsync(frame);
 
         protected void PublishData() => service.RaiseData(Telemetry());
 
@@ -267,7 +275,7 @@ public partial class EsLinkerTreadmillService(ILogger<EsLinkerTreadmillService> 
                 _elapsedSeconds.Reset();
             }
 
-            _status = status;
+            (_status, _statusKnown) = (status, true);
             if (status is not (EqiStatus.PreWorkout or EqiStatus.Running) && _speedRaw != 0)
             {
                 // The belt is not moving; the treadmill does not always send a final speed of zero.
@@ -282,6 +290,7 @@ public partial class EsLinkerTreadmillService(ILogger<EsLinkerTreadmillService> 
                 EqiStatus.Idle or EqiStatus.PostWorkout or EqiStatus.Stopped => TreadmillState.Stopped,
                 _ => TreadmillState.Unknown
             });
+            ReportBelt();
         }
 
         protected decimal FromRawSpeed(byte raw) => _imperial ? raw / 10m * KilometresPerMile : raw / 10m;

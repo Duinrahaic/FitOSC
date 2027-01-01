@@ -34,6 +34,9 @@ public class FTMSTreadmillService(ILogger logger, AppStateService appState, Base
     // How long a Control Point procedure waits for the machine's response before the next one may start.
     private static readonly TimeSpan ControlPointTimeout = TimeSpan.FromSeconds(3);
 
+    // A pause or stop is written again until it arrives; after this many failures the session ends.
+    private const int FailedHaltsBeforeLost = 3;
+
     // One Control Point procedure at a time; each completes with the response to its own opcode.
     private readonly SemaphoreSlim _controlPointGate = new(1, 1);
     private TaskCompletionSource<byte>? _pendingResponse;
@@ -122,7 +125,7 @@ public class FTMSTreadmillService(ILogger logger, AppStateService appState, Base
     /// Returns the result code, or null when the write failed, no response arrived in time, or the connection ended.
     /// A machine that does not respond is assumed to accept what it was sent.
     /// </summary>
-    private async Task<byte?> RunControlPointAsync(byte[] payload)
+    private async Task<byte?> RunControlPointAsync(byte[] payload, bool untilSent = false)
     {
         if (Commands == TreadmillCommands.None)
             return null;
@@ -147,8 +150,17 @@ public class FTMSTreadmillService(ILogger logger, AppStateService appState, Base
             }
 
             // The Control Point only accepts acknowledged writes.
-            if (!await Client.WriteAsync(ControlPoint, payload, withResponse: true, closing))
+            var failures = 0;
+            while (!await Client.WriteAsync(ControlPoint, payload, withResponse: true, closing))
+            {
+                if (!untilSent || closing.IsCancellationRequested)
+                    return null;
+                if (++failures < FailedHaltsBeforeLost)
+                    continue;
+                if (Client.IsConnected)
+                    RaiseConnectionLost("a pause or stop could not be sent with the Bluetooth link up");
                 return null;
+            }
             if (_responsesUnanswered)
                 return ResultSuccess;
 
@@ -221,16 +233,14 @@ public class FTMSTreadmillService(ILogger logger, AppStateService appState, Base
     public override async Task StartAsync() =>
         await WriteControlPointAsync(new byte[] { 0x07 });
 
-    public override async Task StopAsync()
-    {
-        ClearPendingTargets();
-        await WriteControlPointAsync(new byte[] { 0x08, 0x01 });
-    }
+    public override Task StopAsync() => HaltAsync(0x01);
 
-    public override async Task PauseAsync()
+    public override Task PauseAsync() => HaltAsync(PauseParameter);
+
+    private async Task HaltAsync(byte parameter)
     {
         ClearPendingTargets();
-        await WriteControlPointAsync(new byte[] { 0x08, 0x02 });
+        await RunControlPointAsync(new byte[] { 0x08, parameter }, untilSent: true);
     }
 
     public override async Task SetSpeedAsync(decimal speed)

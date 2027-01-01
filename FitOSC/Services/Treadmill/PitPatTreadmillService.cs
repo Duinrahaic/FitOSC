@@ -72,30 +72,8 @@ public class PitPatTreadmillService(ILogger<PitPatTreadmillService> logger, AppS
     private int _error;
     private string? _lastRejection;
 
-    // Set by pause or stop until the belt is started again, so no queued speed or incline restarts it.
-    private volatile bool _halted;
-
-    // Counts pauses and stops, so a speed whose write failed is not kept past one, even when the belt was started since.
-    private int _halts;
-
-    // A start on the console lifts the halt: the belt reports itself halted after the pause or stop, then active in steady
-    // reports for this long. Reports from before the pause or stop can arrive after it, however late, but then in a burst
-    // that ends with it halted.
-    private static readonly TimeSpan RestartConfirmTime = TimeSpan.FromSeconds(3);
-    private static readonly TimeSpan SteadyReportGap = TimeSpan.FromSeconds(1.5);
-    private bool _haltSent;
-    private bool _haltReported;
-    private long? _restartedAt;
-    private long _reportedAt;
-
-    // Speed (km/h) and incline waiting for the belt to run. The gate also guards the halt.
-    private readonly object _heldGate = new();
-    private decimal? _heldSpeed;
-    private decimal? _heldIncline;
-
-    // Frames go out one at a time, so a pause or stop lands after any run command in flight and packet numbers stay in
-    // order.
-    private readonly SemaphoreSlim _writeGate = new(1, 1);
+    // Numbered packets go out one at a time, so they arrive in order.
+    private readonly SemaphoreSlim _packetGate = new(1, 1);
     private byte _packetNumber;
 
     protected override IReadOnlyList<SerialChannel> Channels { get; } = [DirectChannel, PacketChannel];
@@ -110,7 +88,7 @@ public class PitPatTreadmillService(ILogger<PitPatTreadmillService> logger, AppS
     protected override Task OnConnectedAsync()
     {
         PublishConfiguration();
-        return SendAsync(Heartbeat);
+        return WriteFrameAsync(Heartbeat);
     }
 
     protected override void OnDisconnected()
@@ -120,43 +98,47 @@ public class PitPatTreadmillService(ILogger<PitPatTreadmillService> logger, AppS
         _state = UnknownState;
         _error = 0;
         _lastRejection = null;
-        lock (_heldGate)
-        {
-            (_halted, _restartedAt) = (false, null);
-            (_heldSpeed, _heldIncline) = (null, null);
-        }
         _packetNumber = 0;
         _speed.Reset();
         _incline.Reset();
     }
 
-    protected override Task PollAsync() => SendAsync(Heartbeat);
+    protected override Task PollAsync() => WriteFrameAsync(Heartbeat);
 
-    public override Task StartAsync()
+    // Starting sets the lowest speed, which would slow a belt that already runs.
+    protected override bool CanStart => !IsActive(_state) || Halted;
+
+    protected override Task<bool> SendStartAsync()
     {
-        int halts;
-        lock (_heldGate)
-            halts = _halts;
-        return SendStartAsync(halts);
+        _speed.Command(MinSpeedTenths);
+        return WriteFrameAsync(RunFrame(RunCommand, MinSpeedTenths, (byte)_incline.Value, StartRamp));
     }
 
-    public override Task PauseAsync() => HaltAsync(PauseCommand);
+    protected override Task<bool> SendPauseAsync() =>
+        WriteFrameAsync(RunFrame(PauseCommand, (byte)_speed.Value, (byte)_incline.Value, Ramp));
 
-    public override Task StopAsync() => HaltAsync(StopCommand);
-
-    // Speed and incline travel together in the run command, which also starts the belt, so both wait until it runs.
-    public override Task SetSpeedAsync(decimal speed)
+    protected override Task<bool> SendStopAsync()
     {
-        lock (_heldGate)
-            _heldSpeed = speed;
-        return SendHeldAsync();
+        // Stop also lowers the incline, so the next start must not bring the old one back.
+        _incline.Command(0);
+        return WriteFrameAsync(RunFrame(StopCommand, 0, 0, Ramp));
     }
 
-    public override Task SetInclineAsync(decimal incline)
+    protected override async Task<bool> SendTargetsAsync(decimal? speed, decimal? incline)
     {
-        lock (_heldGate)
-            _heldIncline = incline;
-        return SendHeldAsync();
+        var (lastSpeed, lastIncline) = (_speed.Value, _incline.Value);
+        var tenths = Math.Clamp(speed is { } kph ? ToByte(kph * 10) : (byte)lastSpeed, MinSpeedTenths, MaxSpeedTenths);
+        var level = incline is { } target ? Math.Min(ToByte(target), MaxIncline) : (byte)lastIncline;
+        _speed.Command(tenths);
+        _incline.Command(level);
+        Logger.LogInformation("Setting PitPat speed {Speed:F1} km/h, incline {Incline}", tenths / 10m, level);
+        if (await WriteFrameAsync(RunFrame(RunCommand, tenths, level, Ramp)))
+            return true;
+
+        // The belt keeps what it had, so a start must not send these.
+        _speed.Command(lastSpeed);
+        _incline.Command(lastIncline);
+        return false;
     }
 
     public override Task GetTreadmillConfigurationAsync()
@@ -165,160 +147,32 @@ public class PitPatTreadmillService(ILogger<PitPatTreadmillService> logger, AppS
         return Task.CompletedTask;
     }
 
-    private async Task HaltAsync(byte command)
-    {
-        lock (_heldGate)
-        {
-            _halts++;
-            (_halted, _haltSent, _haltReported, _restartedAt) = (true, false, false, null);
-            (_heldSpeed, _heldIncline) = (null, null);
-        }
-
-        if (!await EnterWriteGateAsync())
-            return;
-
-        try
-        {
-            // Stop also lowers the incline, so the next start must not bring the old one back.
-            if (command == StopCommand)
-                _incline.Command(0);
-            var frame = command == StopCommand
-                ? RunFrame(StopCommand, 0, 0, Ramp)
-                : RunFrame(PauseCommand, (byte)_speed.Value, (byte)_incline.Value, Ramp);
-
-            // Sent again until it arrives, with no other write in between, so a belt that can't be halted ends the session.
-            var failures = 0;
-            while (!await WriteFrameAsync(frame))
-            {
-                if (++failures == FailedWritesBeforeLost)
-                    return;
-            }
-        }
-        finally
-        {
-            _writeGate.Release();
-        }
-
-        lock (_heldGate)
-            _haltSent = true;
-    }
-
-    private async Task SendStartAsync(int halts)
-    {
-        if (!await EnterWriteGateAsync())
-            return;
-
-        try
-        {
-            lock (_heldGate)
-            {
-                // A pause or stop asked for while this start waited wins. Starting sets the lowest speed, which would slow
-                // a belt that already runs.
-                if (_halts != halts || (IsActive(_state) && !_halted))
-                    return;
-                _halted = false;
-            }
-            _speed.Command(MinSpeedTenths);
-            await WriteFrameAsync(RunFrame(RunCommand, MinSpeedTenths, (byte)_incline.Value, StartRamp));
-        }
-        finally
-        {
-            _writeGate.Release();
-        }
-    }
-
-    /// <summary>
-    /// Sends the held speed and incline if the belt runs and no pause or stop was asked for since; otherwise they stay
-    /// held for the next running report. The check and the frame wait for any write in flight, so both are current.
-    /// </summary>
-    private async Task SendHeldAsync()
-    {
-        if (!await EnterWriteGateAsync())
-            return;
-
-        try
-        {
-            decimal? speed, incline;
-            int halts;
-            lock (_heldGate)
-            {
-                (speed, incline) = (_heldSpeed, _heldIncline);
-                if (speed == null && incline == null)
-                    return;
-                if (_halted || _state != (int)BeltState.Running)
-                {
-                    Logger.LogInformation("PitPat speed and incline will apply once the belt runs");
-                    return;
-                }
-                (_heldSpeed, _heldIncline) = (null, null);
-                halts = _halts;
-            }
-
-            var tenths = Math.Clamp(speed is { } kph ? ToByte(kph * 10) : (byte)_speed.Value, MinSpeedTenths, MaxSpeedTenths);
-            var level = incline is { } target ? Math.Min(ToByte(target), MaxIncline) : (byte)_incline.Value;
-            var (lastSpeed, lastIncline) = (_speed.Value, _incline.Value);
-            _speed.Command(tenths);
-            _incline.Command(level);
-            Logger.LogInformation("Setting PitPat speed {Speed:F1} km/h, incline {Incline}", tenths / 10m, level);
-            if (await WriteFrameAsync(RunFrame(RunCommand, tenths, level, Ramp)))
-                return;
-
-            lock (_heldGate)
-            {
-                if (_halts != halts)
-                {
-                    _speed.Command(lastSpeed);
-                    _incline.Command(lastIncline);
-                    return;
-                }
-                _heldSpeed ??= speed;
-                _heldIncline ??= incline;
-            }
-        }
-        finally
-        {
-            _writeGate.Release();
-        }
-    }
-
-    private async Task SendAsync(byte[] frame)
-    {
-        if (!await EnterWriteGateAsync())
-            return;
-
-        try
-        {
-            await WriteFrameAsync(frame);
-        }
-        finally
-        {
-            _writeGate.Release();
-        }
-    }
-
-    private async Task<bool> EnterWriteGateAsync()
-    {
-        try
-        {
-            await _writeGate.WaitAsync(SessionToken);
-            return true;
-        }
-        catch (OperationCanceledException)
-        {
-            return false;
-        }
-    }
-
-    /// <summary>Writes a frame as the connected channel expects it. Runs inside the write gate.</summary>
+    /// <summary>Writes a frame as the connected channel expects it.</summary>
     private async Task<bool> WriteFrameAsync(byte[] frame)
     {
         if (!UsesPackets)
             return await WriteAsync(frame);
 
-        if (!await WriteAsync([PacketType, 0x00, _packetNumber, (byte)frame.Length, .. frame]))
+        try
+        {
+            await _packetGate.WaitAsync(SessionToken);
+        }
+        catch (OperationCanceledException)
+        {
             return false;
-        _packetNumber++;
-        return true;
+        }
+
+        try
+        {
+            if (!await WriteAsync([PacketType, 0x00, _packetNumber, (byte)frame.Length, .. frame]))
+                return false;
+            _packetNumber++;
+            return true;
+        }
+        finally
+        {
+            _packetGate.Release();
+        }
     }
 
     protected override void OnNotification(byte[] data)
@@ -390,7 +244,6 @@ public class PitPatTreadmillService(ILogger<PitPatTreadmillService> logger, AppS
         }
 
         HandleState(StateOf(frame));
-        LiftHaltAfterRestart();
 
         // The target, so an incline change while the belt is still speeding up keeps the speed that was asked for.
         _speed.Report(ToByte(BinaryPrimitives.ReadUInt16BigEndian(frame.AsSpan(5)) / (decimal)FrameUnitsPerTenth));
@@ -398,14 +251,7 @@ public class PitPatTreadmillService(ILogger<PitPatTreadmillService> logger, AppS
         RaiseData(TranslateData(frame));
         _ready = true;
 
-        if (_state != (int)BeltState.Running)
-            return;
-        lock (_heldGate)
-        {
-            if (_heldSpeed == null && _heldIncline == null)
-                return;
-        }
-        _ = SendHeldAsync();
+        ReportBelt(active: IsActive(_state), running: _state == (int)BeltState.Running);
     }
 
     private void HandleModel(byte[] frame)
@@ -438,27 +284,6 @@ public class PitPatTreadmillService(ILogger<PitPatTreadmillService> logger, AppS
             (int)BeltState.Paused => TreadmillState.Paused,
             _ => TreadmillState.Stopped
         });
-    }
-
-    /// <summary>Lets speed and incline through again once the belt was started on the console after a pause or stop.</summary>
-    private void LiftHaltAfterRestart()
-    {
-        var now = Environment.TickCount64;
-        var steady = now - _reportedAt <= SteadyReportGap.TotalMilliseconds;
-        _reportedAt = now;
-
-        lock (_heldGate)
-        {
-            if (!_halted || !_haltSent)
-                return;
-
-            if (!IsActive(_state))
-                (_haltReported, _restartedAt) = (true, null);
-            else if (_haltReported && (_restartedAt == null || !steady))
-                _restartedAt = now;
-            else if (now - _restartedAt >= RestartConfirmTime.TotalMilliseconds)
-                _halted = false;
-        }
     }
 
     public override TreadmillTelemetry TranslateData(byte[] data)

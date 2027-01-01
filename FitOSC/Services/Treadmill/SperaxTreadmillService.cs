@@ -92,25 +92,10 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
     private volatile bool _ready;
     private volatile bool _deviceInfoKnown;
 
-    // Set by pause or stop until the belt is started again, so no queued speed or incline restarts it.
-    private volatile bool _halted;
     private volatile bool _imperial;
     private volatile bool _handrailDown;
     private volatile int _state = UnknownState;
 
-    // Speed (km/h) and incline asked for before the belt runs, sent once it does; converted against the limits and
-    // unit current at that moment.
-    private readonly object _heldGate = new();
-    private decimal? _heldSpeed;
-    private decimal? _heldIncline;
-
-    // Bumped by every speed, incline, pause and stop request, so a held write that fails after a newer request is not
-    // restored over it.
-    private int _commandGeneration;
-
-    // Run commands go out one at a time, including the client's write retries, so a pause or stop always lands after
-    // any run command already in flight.
-    private readonly SemaphoreSlim _controlGate = new(1, 1);
     private int _pollTicks;
 
     // Speed ranges in tenths of each unit; zero imperial values mean the pad did not report them.
@@ -155,8 +140,6 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
         _state = UnknownState;
         _imperial = false;
         _handrailDown = false;
-        ClearHeld();
-        _halted = false;
         _pollTicks = 0;
         _notificationsReceived = 0;
         _rejectedFrames = 0;
@@ -199,43 +182,23 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
         return WriteAsync(Frame(LiveDataCommand));
     }
 
-    public override Task StartAsync()
+    protected override Task<bool> SendStartAsync() => WriteAsync(RunControlFrame(RunControlRun, StartSpeedRaw, 0));
+
+    protected override Task<bool> SendPauseAsync() => WriteAsync(RunControlFrame(RunControlPause, 0, 0));
+
+    protected override Task<bool> SendStopAsync() => WriteAsync(RunControlFrame(RunControlStop, 0, 0));
+
+    protected override bool HasIncline => _maxIncline > _minIncline;
+
+    // Built at the moment it is sent, from the unit and limits current then.
+    protected override Task<bool> SendTargetsAsync(decimal? speed, decimal? incline)
     {
-        _halted = false;
-        return WriteControlAsync(RunControlFrame(RunControlRun, StartSpeedRaw, 0));
-    }
-
-    public override Task PauseAsync() => HaltAsync(RunControlPause);
-
-    public override Task StopAsync() => HaltAsync(RunControlStop);
-
-    // Speed and incline travel together in the run command, which also starts the belt. Each request records a target;
-    // the frame is built when the control gate is free, from the unit and limits current then, and only while the belt
-    // runs and no pause or stop was asked for since.
-    public override Task SetSpeedAsync(decimal speed)
-    {
-        lock (_heldGate)
-        {
-            _commandGeneration++;
-            _heldSpeed = speed;
-        }
-        return SendHeldRunControlAsync();
-    }
-
-    public override Task SetInclineAsync(decimal incline)
-    {
-        if (_maxIncline <= _minIncline)
-        {
-            Logger.LogInformation("This Sperax pad has no incline control");
-            return Task.CompletedTask;
-        }
-
-        lock (_heldGate)
-        {
-            _commandGeneration++;
-            _heldIncline = incline;
-        }
-        return SendHeldRunControlAsync();
+        var raw = speed is { } kph ? SpeedToRaw(kph) : CurrentSpeedRaw;
+        var level = incline is { } target && HasIncline ? InclineToLevel(target) : (byte)_incline.Value;
+        _speed.Command(raw);
+        _incline.Command(level);
+        Logger.LogInformation("Setting Sperax speed {Speed:F1} km/h, incline {Incline}", FromRawSpeed(raw), level);
+        return WriteAsync(RunControlFrame(DirectionControl, raw, level));
     }
 
     public override Task GetTreadmillConfigurationAsync()
@@ -245,108 +208,6 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
     }
 
     public override TreadmillTelemetry TranslateData(byte[] data) => Telemetry();
-
-    private bool CanSendRunControl => !_halted && State is { } state && AcceptsRunControl(state);
-
-    /// <summary>
-    /// Blocks run commands, drops any held speed or incline, and sends the pause or stop after any run command already
-    /// in flight.
-    /// </summary>
-    private Task HaltAsync(byte control)
-    {
-        _halted = true;
-        lock (_heldGate)
-        {
-            _commandGeneration++;
-            (_heldSpeed, _heldIncline) = (null, null);
-        }
-        return WriteControlAsync(RunControlFrame(control, 0, 0));
-    }
-
-    /// <summary>
-    /// Sends the held speed and incline once the control gate is free and the belt accepts them; otherwise they stay
-    /// held for the next running live data. One that fails to send is held again unless a newer request replaced it.
-    /// </summary>
-    private async Task SendHeldRunControlAsync()
-    {
-        if (!await EnterControlGateAsync())
-            return;
-
-        try
-        {
-            decimal? speed, incline;
-            int generation;
-            lock (_heldGate)
-            {
-                if (!CanSendRunControl || (_heldSpeed == null && _heldIncline == null))
-                {
-                    if (_heldSpeed != null || _heldIncline != null)
-                        Logger.LogInformation("Sperax speed and incline will apply once the belt runs");
-                    return;
-                }
-
-                (speed, incline) = (_heldSpeed, _heldIncline);
-                (_heldSpeed, _heldIncline) = (null, null);
-                generation = _commandGeneration;
-            }
-
-            var raw = speed is { } kph ? SpeedToRaw(kph) : CurrentSpeedRaw;
-            var level = incline is { } target && _maxIncline > _minIncline ? InclineToLevel(target) : (byte)_incline.Value;
-            _speed.Command(raw);
-            _incline.Command(level);
-            Logger.LogInformation("Setting Sperax speed {Speed:F1} km/h, incline {Incline}", FromRawSpeed(raw), level);
-            if (await WriteAsync(RunControlFrame(DirectionControl, raw, level)))
-                return;
-
-            lock (_heldGate)
-            {
-                if (generation == _commandGeneration)
-                    (_heldSpeed, _heldIncline) = (speed, incline);
-            }
-        }
-        finally
-        {
-            _controlGate.Release();
-        }
-    }
-
-    /// <summary>Writes a start, pause or stop after any run command in flight, including the client's retries.</summary>
-    private async Task WriteControlAsync(byte[] frame)
-    {
-        if (!await EnterControlGateAsync())
-            return;
-
-        try
-        {
-            await WriteAsync(frame);
-        }
-        finally
-        {
-            _controlGate.Release();
-        }
-    }
-
-    private async Task<bool> EnterControlGateAsync()
-    {
-        try
-        {
-            await _controlGate.WaitAsync(SessionToken);
-            return true;
-        }
-        catch (OperationCanceledException)
-        {
-            return false;
-        }
-    }
-
-    private void ClearHeld()
-    {
-        lock (_heldGate)
-        {
-            _commandGeneration++;
-            (_heldSpeed, _heldIncline) = (null, null);
-        }
-    }
 
     // A run command names the belt's direction, so one sent while it runs backwards keeps it running backwards.
     private byte DirectionControl => State == SperaxState.Reverse ? RunControlReverse : RunControlRun;
@@ -538,8 +399,7 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
 
         RaiseData(Telemetry());
 
-        if (state is SperaxState.Running or SperaxState.Reverse)
-            _ = SendHeldRunControlAsync();
+        ReportBelt(active: IsActive(state), running: state is SperaxState.Running or SperaxState.Reverse);
     }
 
     private void TraceLiveData(byte[] frame)
@@ -573,17 +433,13 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
         Logger.LogInformation("Sperax pad state {State}", state);
 
         // A new workout starts from a cleared console; a resumed one keeps its counters.
-        if (previous is { } last && AcceptsRunControl(state) && !AcceptsRunControl(last) && !IsHeld(last))
+        if (previous is { } last && IsActive(state) && !IsActive(last) && !IsHeld(last))
         {
             _calories.Restart();
             _steps.Restart();
             _distanceMeters = 0;
             _elapsedSeconds = 0;
         }
-
-        // A belt that starts again, from FitOSC or the console, takes speed and incline again.
-        if (AcceptsRunControl(state) && (previous is not { } was || !AcceptsRunControl(was)))
-            _halted = false;
 
         if (state == SperaxState.StandbyError)
             Logger.LogWarning("Sperax pad reported an error");
@@ -596,7 +452,7 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
 
         RaiseState(state switch
         {
-            _ when AcceptsRunControl(state) => TreadmillState.Running,
+            _ when IsActive(state) => TreadmillState.Running,
             SperaxState.StandbyPause or SperaxState.StandbyPauseDelayedClear => TreadmillState.Paused,
             _ => TreadmillState.Stopped
         });
@@ -663,7 +519,7 @@ public class SperaxTreadmillService(ILogger<SperaxTreadmillService> logger, AppS
 
     private static bool IsUsableRange(byte min, byte max) => max > 0 && min <= max;
 
-    private static bool AcceptsRunControl(SperaxState state) =>
+    private static bool IsActive(SperaxState state) =>
         state is SperaxState.Running or SperaxState.Reverse or SperaxState.Countdown1 or SperaxState.Countdown2
             or SperaxState.Countdown3;
 

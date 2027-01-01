@@ -51,7 +51,8 @@ Workout values are only read while the status is running, stopping, paused or en
 Controls offered: START, STOP, speed **+** / **-** within the reported range, incline **+** / **-** within the range,
 and PAUSE when the treadmill reports it.
 
-Incline is only sent while the belt runs or is paused, because the frame also sets the speed.
+A treadmill that keeps reporting running while paused takes speed and incline again only after START in FitOSC, even if it
+was resumed on the console.
 
 ## Checklist
 

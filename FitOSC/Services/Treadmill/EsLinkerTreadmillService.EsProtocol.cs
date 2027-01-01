@@ -161,6 +161,7 @@ public partial class EsLinkerTreadmillService
                 distanceMeters: ReadBigEndian(data, 7, 2),
                 calories: ReadBigEndian(data, 4, 3),
                 steps: ReadBigEndian(data, 9, 3));
+            ReportBelt();
         }
 
         // Some consoles append the current speed and incline to the unit reply.
