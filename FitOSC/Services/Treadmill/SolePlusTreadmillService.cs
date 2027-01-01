@@ -4,10 +4,9 @@ using FitOSC.Utilities.BLE;
 namespace FitOSC.Services.Treadmill;
 
 /// <summary>
-/// Experimental: Evaluating driver
+/// Sole treadmills, read over the standard Fitness Machine service. Never writes to the treadmill.
 /// </summary>
-[TreadmillDriver(TreadmillType.SolePlus, "Sole+", "Sole F63, F65, F80, F85, S77 and TT8 treadmills; shows speed, controlled from the console",
-    Experimental = true)]
+[TreadmillDriver(TreadmillType.SolePlus, "Sole+", "Sole F63, F65, F80, F85, S77 and TT8 treadmills; shows speed, controlled from the console")]
 public class SolePlusTreadmillService(ILogger<SolePlusTreadmillService> logger, AppStateService appState, BaseBluetoothClient client)
     : FTMSTreadmillService(logger, appState, client)
 {

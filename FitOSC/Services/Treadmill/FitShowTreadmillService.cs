@@ -4,9 +4,9 @@ using FitOSC.Utilities.BLE;
 namespace FitOSC.Services.Treadmill;
 
 /// <summary>
-/// Experimental: Evaluating driver
+/// Treadmills and walking pads with a FitShow controller, over a serial protocol on the <c>fff0</c> service.
 /// </summary>
-[TreadmillDriver(TreadmillType.FitShow, "FitShow", "Budget treadmills and walking pads with a FitShow controller", Experimental = true,
+[TreadmillDriver(TreadmillType.FitShow, "FitShow", "Budget treadmills and walking pads with a FitShow controller",
     AdvertisedServices = ["0000fff0-0000-1000-8000-00805f9b34fb"])]
 public class FitShowTreadmillService(ILogger<FitShowTreadmillService> logger, AppStateService appState,
     BaseBluetoothClient client) : SerialTreadmillService(logger, appState, client)

@@ -2,8 +2,10 @@
 
 Treadmill Type: **Sole+**. Shared steps (build, connecting, evidence, reconnect) are in [README.md](README.md).
 
-Status: not tested on hardware by FitOSC. The packets below were recorded from two F63s; other models and firmware may
-differ.
+Status: tested by its owner on one F63 (firmware `221124V101`) with `315a7b3`; connecting, speed from 0.8 to 14.5 km/h,
+incline, distance and time work, changes made on the console show in FitOSC, and FitOSC wrote nothing. Another F63, which
+sends only speed, dropped its connection before any data arrived, so it has shown no speed yet. Still open: line 3,
+stopping from the console (line 4), lines 6 and 7, and other models.
 
 ## What the driver does
 
