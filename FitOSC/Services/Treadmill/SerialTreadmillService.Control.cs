@@ -2,10 +2,10 @@ namespace FitOSC.Services.Treadmill;
 
 public abstract partial class SerialTreadmillService
 {
-    // A start on the console shows as a halted report after the pause or stop, then active in steady reports for this
-    // long. Reports from before the pause or stop can arrive after it, however late, but then in a burst that ends with
-    // it halted.
+    /// <summary>How long the belt must report active after a halt to count as started on the console.</summary>
     private static readonly TimeSpan RestartConfirmTime = TimeSpan.FromSeconds(3);
+
+    /// <summary>The longest gap between two reports that still counts as steady.</summary>
     private static readonly TimeSpan SteadyReportGap = TimeSpan.FromSeconds(1.5);
 
     private readonly SemaphoreSlim _commandGate = new(1, 1);
@@ -228,6 +228,10 @@ public abstract partial class SerialTreadmillService
     }
 
     /// <summary>Lets speed and incline through again once the belt was started on the console. Runs inside the lock.</summary>
+    /// <remarks>
+    /// One active report is not enough: reports from before the pause or stop can arrive late. So the belt must first
+    /// report halted, then active in steady reports for <see cref="RestartConfirmTime"/>.
+    /// </remarks>
     private void LiftHaltAfterRestart(bool active)
     {
         var now = Environment.TickCount64;
