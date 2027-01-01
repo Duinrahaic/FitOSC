@@ -127,34 +127,30 @@ public class UrevoTreadmillService(ILogger<UrevoTreadmillService> logger, AppSta
     }
 
     // A paused belt resumes; otherwise start a free run (no calorie, time or distance target).
-    public override Task StartAsync() =>
+    protected override Task<bool> SendStartAsync() =>
         WriteAsync(_status == UrevoStatus.Paused
             ? Frame(ControlCommand, ResumeControl)
             : Frame(ControlCommand, StartControl, new byte[8]));
 
-    public override Task PauseAsync() => WriteAsync(Frame(ControlCommand, PauseControl));
+    protected override Task<bool> SendPauseAsync() => WriteAsync(Frame(ControlCommand, PauseControl));
 
-    public override Task StopAsync() => WriteAsync(Frame(ControlCommand, StopControl));
+    protected override Task<bool> SendStopAsync() => WriteAsync(Frame(ControlCommand, StopControl));
 
-    public override Task SetSpeedAsync(decimal speed)
+    protected override bool HasIncline => _maxIncline > _minIncline;
+
+    protected override Task<bool> SendTargetsAsync(decimal? speed, decimal? incline)
     {
-        var tenths = ToTenths(Math.Clamp(speed, _minSpeed, _maxSpeed));
-        Logger.LogInformation("Setting UREVO speed: {Speed:F1} km/h", tenths / 10m);
+        // A belt still speeding up reports less than its minimum.
+        var tenths = ToTenths(Math.Clamp(speed ?? _speedRaw.Value / 10m, _minSpeed, _maxSpeed));
         _speedRaw.Command(tenths);
-        return WriteAsync(Frame(ControlCommand, SetSpeedAndInclineControl, (byte)_speedRaw.Value, (byte)_inclineRaw.Value));
-    }
-
-    public override Task SetInclineAsync(decimal incline)
-    {
-        if (_maxIncline <= _minIncline)
+        if (incline is { } percent)
         {
-            Logger.LogInformation("This UREVO treadmill has not reported an incline range");
-            return Task.CompletedTask;
+            var target = Math.Clamp(percent, _minIncline, _maxIncline);
+            _inclineRaw.Command(ToTenths(Math.Round(target / _inclineIncrement, MidpointRounding.AwayFromZero) * _inclineIncrement));
         }
 
-        var target = Math.Clamp(incline, _minIncline, _maxIncline);
-        _inclineRaw.Command(ToTenths(Math.Round(target / _inclineIncrement, MidpointRounding.AwayFromZero) * _inclineIncrement));
-        return WriteAsync(Frame(ControlCommand, SetSpeedAndInclineControl, (byte)_speedRaw.Value, (byte)_inclineRaw.Value));
+        Logger.LogInformation("Setting UREVO speed {Speed:F1} km/h, incline {Incline:F1}%", tenths / 10m, _inclineRaw.Value / 10m);
+        return WriteAsync(Frame(ControlCommand, SetSpeedAndInclineControl, tenths, (byte)_inclineRaw.Value));
     }
 
     public override Task GetTreadmillConfigurationAsync()
@@ -234,6 +230,7 @@ public class UrevoTreadmillService(ILogger<UrevoTreadmillService> logger, AppSta
                 TreadmillState.Stopped,
             _ => TreadmillState.Unknown
         });
+        ReportBelt(active: _status is UrevoStatus.Starting or UrevoStatus.Running, running: _status == UrevoStatus.Running);
     }
 
     // The reply carries two speeds in 0.1 km/h; take the lower as the minimum rather than rely on field order.

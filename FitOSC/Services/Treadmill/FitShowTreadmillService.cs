@@ -38,12 +38,6 @@ public class FitShowTreadmillService(ILogger<FitShowTreadmillService> logger, Ap
     private readonly CommandedValue _speedRaw = new();
     private readonly CommandedValue _inclineRaw = new();
 
-    // Held across the client's write retries, so a retried START can't land after a later STOP.
-    private readonly SemaphoreSlim _controlGate = new(1, 1);
-
-    // Speed and incline were in the last status, so an incline command can resend the belt's speed.
-    private volatile bool _workoutActive;
-
     private bool _speedRangeKnown;
     private bool _inclineRangeKnown;
     private int _pollTicks;
@@ -88,7 +82,6 @@ public class FitShowTreadmillService(ILogger<FitShowTreadmillService> logger, Ap
         _imperial = false;
         _unitKnown = false;
         _supportsPause = false;
-        _workoutActive = false;
     }
 
     protected override async Task PollAsync()
@@ -108,76 +101,30 @@ public class FitShowTreadmillService(ILogger<FitShowTreadmillService> logger, Ap
     }
 
     /// <summary>Starts the belt after the console's countdown, or resumes it from pause.</summary>
-    public override Task StartAsync() =>
-        WriteControlAsync(StartControl, 0, 0, 0, 0, 0, 0, 0, 0);
+    protected override Task<bool> SendStartAsync() =>
+        WriteAsync(Frame(ControlCommand, StartControl, 0, 0, 0, 0, 0, 0, 0, 0));
 
-    public override Task PauseAsync()
+    protected override bool CanPause => _supportsPause;
+
+    protected override Task<bool> SendPauseAsync() => WriteAsync(Frame(ControlCommand, PauseControl));
+
+    protected override Task<bool> SendStopAsync() => WriteAsync(Frame(ControlCommand, StopControl));
+
+    protected override bool HasIncline => _maxIncline > _minIncline;
+
+    protected override Task<bool> SendTargetsAsync(decimal? speed, decimal? incline)
     {
-        if (!_supportsPause)
-        {
-            Logger.LogInformation("This FitShow treadmill reported no pause support");
-            return Task.CompletedTask;
-        }
-
-        return WriteControlAsync(PauseControl);
-    }
-
-    public override Task StopAsync() => WriteControlAsync(StopControl);
-
-    public override Task SetSpeedAsync(decimal speed)
-    {
-        _speedRaw.Command(ToSpeedRaw(speed));
-        return WriteSpeedAndInclineAsync();
-    }
-
-    public override Task SetInclineAsync(decimal incline)
-    {
-        if (_maxIncline <= _minIncline)
-        {
-            Logger.LogInformation("This FitShow treadmill reported no incline range");
-            return Task.CompletedTask;
-        }
-
-        // The frame also sets speed, which is only known while the belt runs or is paused.
-        if (!_workoutActive)
-        {
-            Logger.LogInformation("Incline can only be set during a workout on a FitShow treadmill");
-            return Task.CompletedTask;
-        }
-
+        // A belt still speeding up reports less than its minimum.
+        _speedRaw.Command(speed is { } kph ? ToSpeedRaw(kph) : Math.Max(_speedRaw.Value, _minSpeedRaw));
         // Whole percent, rounded half up as Kinomap's Math.round does.
-        _inclineRaw.Command((int)Math.Floor(Math.Clamp(incline, _minIncline, _maxIncline) + 0.5m));
-        return WriteSpeedAndInclineAsync();
-    }
+        if (incline is { } percent)
+            _inclineRaw.Command((int)Math.Floor(Math.Clamp(percent, _minIncline, _maxIncline) + 0.5m));
 
-    private Task WriteSpeedAndInclineAsync()
-    {
-        var speed = _speedRaw.Value;
-        var incline = (byte)(sbyte)_inclineRaw.Value;
-        return _wideSpeed
-            ? WriteControlAsync(SetSpeedAndIncline, (byte)speed, (byte)(speed >> 8), incline)
-            : WriteControlAsync(SetSpeedAndIncline, (byte)speed, incline);
-    }
-
-    private async Task WriteControlAsync(params byte[] payload)
-    {
-        try
-        {
-            await _controlGate.WaitAsync(SessionToken);
-        }
-        catch (OperationCanceledException)
-        {
-            return; // The session ended first.
-        }
-
-        try
-        {
-            await WriteAsync(Frame([ControlCommand, .. payload]));
-        }
-        finally
-        {
-            _controlGate.Release();
-        }
+        var raw = _speedRaw.Value;
+        var level = (byte)(sbyte)_inclineRaw.Value;
+        return WriteAsync(_wideSpeed
+            ? Frame(ControlCommand, SetSpeedAndIncline, (byte)raw, (byte)(raw >> 8), level)
+            : Frame(ControlCommand, SetSpeedAndIncline, (byte)raw, level));
     }
 
     public override Task GetTreadmillConfigurationAsync()
@@ -256,7 +203,6 @@ public class FitShowTreadmillService(ILogger<FitShowTreadmillService> logger, Ap
             _speedRaw.Report(workout.SpeedRaw);
             _inclineRaw.Report(workout.Incline);
         }
-        _workoutActive = status is FitShowStatus.Running or FitShowStatus.Paused && HasWorkoutData(body);
 
         RaiseData(TranslateData(frame));
         RaiseState(status switch
@@ -267,6 +213,9 @@ public class FitShowTreadmillService(ILogger<FitShowTreadmillService> logger, Ap
             FitShowStatus.Normal or FitShowStatus.End or FitShowStatus.Stopping => TreadmillState.Stopped,
             _ => TreadmillState.Unknown
         });
+        // An incline command resends the belt's speed, so that must be known too.
+        ReportBelt(active: status is FitShowStatus.Start or FitShowStatus.Running,
+            running: status == FitShowStatus.Running && HasWorkoutData(body));
     }
 
     /// <summary>

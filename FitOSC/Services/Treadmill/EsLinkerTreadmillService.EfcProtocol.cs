@@ -114,6 +114,10 @@ public partial class EsLinkerTreadmillService
                 // Fault codes are not states, so they map to Unknown as in the app.
                 HandleStatus(code == IdleAfterWorkout ? EqiStatus.Idle : (EqiStatus)code);
             }
+            else
+            {
+                ReportBelt();
+            }
 
             PublishData();
         }
