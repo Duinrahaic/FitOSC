@@ -41,6 +41,9 @@ public class TreadmillManager(ILoggerFactory loggerFactory, AppStateService appS
     private const int ConnectAttempts = 3;
     private static readonly TimeSpan ConnectRetryDelay = TimeSpan.FromSeconds(1);
 
+    // A Bluetooth stack that stalls while releasing a treadmill must not hold the session lock.
+    private static readonly TimeSpan RetireTimeout = TimeSpan.FromSeconds(10);
+
     // A dropped treadmill usually comes back within seconds, so reconnecting starts at once and backs off only a little.
     private static readonly TimeSpan FirstReconnectDelay = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan MaxReconnectDelay = TimeSpan.FromSeconds(5);
@@ -255,15 +258,19 @@ public class TreadmillManager(ILoggerFactory loggerFactory, AppStateService appS
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(session);
         timeout.CancelAfter(ConnectionTimeout);
 
+        // The driver runs on the thread pool with a token of its own, so a Bluetooth call that blocks its thread, even
+        // while being cancelled, freezes neither the window nor the timeout.
+        var attempt = new CancellationTokenSource();
+
         var started = Stopwatch.GetTimestamp();
         (ConnectionStatus Status, string? Reason) result;
         _relayFailure = null;
         try
         {
             // Bounded here too, so a driver step that ignores the token cannot hold the session lock past the timeout.
-            if (await service.ConnectAsync(deviceName, timeout.Token).WaitAsync(timeout.Token))
+            if (await Task.Run(() => service.ConnectAsync(deviceName, attempt.Token)).WaitAsync(timeout.Token))
             {
-                await service.RequestControlAsync().WaitAsync(timeout.Token);
+                await Task.Run(service.RequestControlAsync).WaitAsync(timeout.Token);
                 if (service.IsConnected)
                 {
                     _logger.LogInformation("Attempt for {Device} connected in {Elapsed:F1} s", deviceName,
@@ -295,6 +302,7 @@ public class TreadmillManager(ILoggerFactory loggerFactory, AppStateService appS
 
         _logger.LogWarning("Attempt for {Device} failed after {Elapsed:F1} s: {Status} ({Reason})", deviceName,
             Stopwatch.GetElapsedTime(started).TotalSeconds, result.Status, result.Reason ?? "cancelled");
+        _ = attempt.CancelAsync();
         await RetireActiveAsync();
         return result;
     }
@@ -435,7 +443,7 @@ public class TreadmillManager(ILoggerFactory loggerFactory, AppStateService appS
 
         try
         {
-            await active.DisposeAsync();
+            await Task.Run(() => active.DisposeAsync().AsTask()).WaitAsync(RetireTimeout);
         }
         catch (Exception ex)
         {

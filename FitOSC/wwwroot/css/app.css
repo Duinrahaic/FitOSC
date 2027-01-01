@@ -420,6 +420,7 @@ html .app main {
 .treadmill-interaction .treadmill-display {
   width: 100%;
   flex-grow: 1;
+  min-height: 0;
   background: #1e1e1e;
   border: 1px solid #2c2c2c;
   border-radius: 4px;
@@ -639,6 +640,7 @@ html .app main {
 .treadmill-interaction .treadmill-controls {
   display: flex;
   flex-direction: row;
+  flex-shrink: 0;
   gap: 8px;
   justify-content: center;
   align-items: center;
@@ -1080,8 +1082,8 @@ html .app main {
   --ob-error: #ff8a80;
   --ob-focus: 0 0 0 2px #161616, 0 0 0 4px #64b5f6;
   box-sizing: border-box;
-  width: min(500px, 100vw - 16px);
-  height: min(560px, 100vh - 16px);
+  width: min(500px, 100% - 16px);
+  height: min(560px, 100% - 16px);
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   overflow: hidden;
@@ -1580,8 +1582,8 @@ html .app main {
   --settings-error: #ff8a80;
   --settings-focus: 0 0 0 2px #161616, 0 0 0 4px #64b5f6;
   box-sizing: border-box;
-  width: min(700px, 100vw - 16px);
-  height: min(760px, 100vh - 16px);
+  width: min(700px, 100% - 16px);
+  height: min(760px, 100% - 16px);
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   overflow: hidden;

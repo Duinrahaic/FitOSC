@@ -34,6 +34,9 @@ public class FTMSTreadmillService(ILogger logger, AppStateService appState, Base
     // How long a Control Point procedure waits for the machine's response before the next one may start.
     private static readonly TimeSpan ControlPointTimeout = TimeSpan.FromSeconds(3);
 
+    // A pause or stop is written again until it arrives; after this many failures the session ends.
+    private const int FailedHaltsBeforeLost = 3;
+
     // One Control Point procedure at a time; each completes with the response to its own opcode.
     private readonly SemaphoreSlim _controlPointGate = new(1, 1);
     private TaskCompletionSource<byte>? _pendingResponse;
@@ -65,6 +68,9 @@ public class FTMSTreadmillService(ILogger logger, AppStateService appState, Base
     // The last stop or pause the machine reported, so a stationary belt is not guessed from elapsed time.
     private TreadmillState? _machineState;
 
+    /// <summary>The commands offered for this treadmill. With none, the Control Point is not used.</summary>
+    protected virtual TreadmillCommands Commands => TreadmillCommands.All;
+
     public override async Task<bool> ConnectAsync(string deviceName, CancellationToken cancellationToken)
     {
         if (!await Client.ConnectAsync(FtmsService, deviceName, cancellationToken))
@@ -74,7 +80,8 @@ public class FTMSTreadmillService(ILogger logger, AppStateService appState, Base
         }
 
         // Subscribe to critical characteristics. The Control Point must be indicating before it accepts commands.
-        bool controlPointOk = await Client.SubscribeAsync(ControlPoint, HandleControlPointResponse, cancellationToken);
+        bool controlPointOk = Commands == TreadmillCommands.None ||
+            await Client.SubscribeAsync(ControlPoint, HandleControlPointResponse, cancellationToken);
         bool treadmillDataOk = await Client.SubscribeAsync(TreadmillData, HandleTelemetryData, cancellationToken);
 
         if (!controlPointOk || !treadmillDataOk)
@@ -118,8 +125,11 @@ public class FTMSTreadmillService(ILogger logger, AppStateService appState, Base
     /// Returns the result code, or null when the write failed, no response arrived in time, or the connection ended.
     /// A machine that does not respond is assumed to accept what it was sent.
     /// </summary>
-    private async Task<byte?> RunControlPointAsync(byte[] payload)
+    private async Task<byte?> RunControlPointAsync(byte[] payload, bool untilSent = false)
     {
+        if (Commands == TreadmillCommands.None)
+            return null;
+
         var closing = _closing.Token;
         try
         {
@@ -140,8 +150,17 @@ public class FTMSTreadmillService(ILogger logger, AppStateService appState, Base
             }
 
             // The Control Point only accepts acknowledged writes.
-            if (!await Client.WriteAsync(ControlPoint, payload, withResponse: true, closing))
+            var failures = 0;
+            while (!await Client.WriteAsync(ControlPoint, payload, withResponse: true, closing))
+            {
+                if (!untilSent || closing.IsCancellationRequested)
+                    return null;
+                if (++failures < FailedHaltsBeforeLost)
+                    continue;
+                if (Client.IsConnected)
+                    RaiseConnectionLost("a pause or stop could not be sent with the Bluetooth link up");
                 return null;
+            }
             if (_responsesUnanswered)
                 return ResultSuccess;
 
@@ -214,16 +233,14 @@ public class FTMSTreadmillService(ILogger logger, AppStateService appState, Base
     public override async Task StartAsync() =>
         await WriteControlPointAsync(new byte[] { 0x07 });
 
-    public override async Task StopAsync()
-    {
-        ClearPendingTargets();
-        await WriteControlPointAsync(new byte[] { 0x08, 0x01 });
-    }
+    public override Task StopAsync() => HaltAsync(0x01);
 
-    public override async Task PauseAsync()
+    public override Task PauseAsync() => HaltAsync(PauseParameter);
+
+    private async Task HaltAsync(byte parameter)
     {
         ClearPendingTargets();
-        await WriteControlPointAsync(new byte[] { 0x08, 0x02 });
+        await RunControlPointAsync(new byte[] { 0x08, parameter }, untilSent: true);
     }
 
     public override async Task SetSpeedAsync(decimal speed)
@@ -286,7 +303,7 @@ public class FTMSTreadmillService(ILogger logger, AppStateService appState, Base
             MinIncline = incline?.Min ?? 0,
             MaxIncline = incline?.Max ?? 0,
             InclineIncrement = incline?.Step ?? 0,
-            Commands = TreadmillCommands.All
+            Commands = Commands
         };
         RaiseConfiguration(_configuration);
     }
@@ -370,8 +387,8 @@ public class FTMSTreadmillService(ILogger logger, AppStateService appState, Base
                 BitConverter.ToUInt16(data, flags.PosElevGain) / 10.0m;
         }
 
-        // Instantaneous Pace (uint16, seconds per 500 m), published as seconds per km
-        if (flags.HasInsPace)
+        // Instantaneous Pace (uint16, seconds per 500 m), published as seconds per km; otherwise worked out from speed
+        if (flags.HasInsPace && !flags.HasOneBytePace)
         {
             td.Values[TreadmillTelemetryProperty.InstantaneousPace].Enabled = true;
             td.Values[TreadmillTelemetryProperty.InstantaneousPace].Value =
@@ -387,7 +404,7 @@ public class FTMSTreadmillService(ILogger logger, AppStateService appState, Base
         }
 
         // Average Pace (uint16, seconds per 500 m), published as seconds per km
-        if (flags.HasAvgPace)
+        if (flags.HasAvgPace && !flags.HasOneBytePace)
         {
             td.Values[TreadmillTelemetryProperty.AveragePace].Enabled = true;
             td.Values[TreadmillTelemetryProperty.AveragePace].Value =

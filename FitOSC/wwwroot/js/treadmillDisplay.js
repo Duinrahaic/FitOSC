@@ -92,7 +92,7 @@ window.TreadmillDisplay = {
             this.scene = this.camera = null;
             return false;
         }
-        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5)); // Cap pixel ratio to reduce GPU load
+        this.renderer.setPixelRatio(this.pixelRatio());
         this.renderer.setSize(width, height);
         container.appendChild(this.renderer.domElement);
 
@@ -641,14 +641,22 @@ window.TreadmillDisplay = {
         this.requestFrame();
     },
 
+    pixelRatio: function() {
+        // Keep the WebGL backing resolution sharp when the window scales above 100%, while capping GPU load.
+        const scale = window.fitOscScale || 1;
+        return Math.min(window.devicePixelRatio * scale, 2);
+    },
+
     onWindowResize: function(container) {
         const width = container.clientWidth;
         const height = container.clientHeight;
         if (!width || !height) return;
+        this.renderer.setPixelRatio(this.pixelRatio());
         this.camera.aspect = width / height;
         this.camera.updateProjectionMatrix();
         this.renderer.setSize(width, height);
         this.historyDirty = true;
+        this.nextFrameTime = 0;
         this.requestFrame();
     },
 

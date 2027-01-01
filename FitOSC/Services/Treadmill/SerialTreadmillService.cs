@@ -13,11 +13,20 @@ public record SerialChannel(Guid Service, Guid Notify, Guid Write);
 /// Experimental: Evaluating driver
 /// </summary>
 /// <remarks>
-/// Notifications and poll ticks run one at a time. Commands (start, speed, incline and so on) arrive from the UI and
-/// may run alongside either, so state they share with notifications must be thread-safe, e.g. a
+/// Notifications and poll ticks run one at a time. Commands (start, speed, incline and so on) are written one at a time
+/// too, but may run alongside either, so state they share with notifications must be thread-safe, e.g. a
 /// <see cref="CommandedValue"/>.
+/// <para>A driver writes its commands in the Send methods and calls <see cref="ReportBelt"/> with every status. Every
+/// serial treadmill then follows the same rules:</para>
+/// <list type="bullet">
+/// <item>Commands go out in the order they were asked for, each with all its retries.</item>
+/// <item>A pause or stop drops any waiting speed and incline, and is sent again until it arrives. One that never does
+/// ends the session.</item>
+/// <item>Speed and incline wait until the belt runs. After a pause or stop they also wait for START, or for a start on
+/// the console, so none of them sets the belt moving.</item>
+/// </list>
 /// </remarks>
-public abstract class SerialTreadmillService(ILogger logger, AppStateService appState, BaseBluetoothClient client)
+public abstract partial class SerialTreadmillService(ILogger logger, AppStateService appState, BaseBluetoothClient client)
     : TreadmillService(appState, client)
 {
     protected readonly ILogger Logger = logger;
@@ -42,6 +51,7 @@ public abstract class SerialTreadmillService(ILogger logger, AppStateService app
     private const int FailedWritesBeforeLost = 3;
     private int _failedWritesInARow;
     private volatile bool _connected;
+    private int _lost;
 
     /// <summary>Channels to try in order; the first one the device exposes is used.</summary>
     protected abstract IReadOnlyList<SerialChannel> Channels { get; }
@@ -101,6 +111,7 @@ public abstract class SerialTreadmillService(ILogger logger, AppStateService app
             _writes = 0;
             _failedWrites = 0;
             _failedWritesInARow = 0;
+            _lost = 0;
             _sessionAge.Restart();
             Logger.LogInformation("Serial channel {Service} ready; polling every {Interval} ms", channel.Service,
                 PollInterval.TotalMilliseconds);
@@ -155,6 +166,7 @@ public abstract class SerialTreadmillService(ILogger logger, AppStateService app
         await _protocolGate.WaitAsync();
         try
         {
+            ResetBelt();
             OnDisconnected();
         }
         finally
@@ -193,12 +205,18 @@ public abstract class SerialTreadmillService(ILogger logger, AppStateService app
             Logger.LogWarning("Write {Frame} failed {Age:F1} s into the session (link up: {Connected})",
                 Convert.ToHexString(frame), _sessionAge.Elapsed.TotalSeconds, Client.IsConnected);
 
-            // A dropped link is reported by the client, with its cause.
             var failures = Interlocked.Increment(ref _failedWritesInARow);
-            if (failures >= FailedWritesBeforeLost && _connected && Client.IsConnected)
-                RaiseConnectionLost($"{failures} writes in a row failed with the Bluetooth link up");
+            if (failures >= FailedWritesBeforeLost)
+                LoseSession($"{failures} writes in a row failed");
         }
         return false;
+    }
+
+    /// <summary>Ends a session whose link is up but takes no commands. The client reports a dropped link, with its cause.</summary>
+    private void LoseSession(string reason)
+    {
+        if (_connected && Client.IsConnected && Interlocked.Exchange(ref _lost, 1) == 0)
+            RaiseConnectionLost($"{reason} with the Bluetooth link up");
     }
 
     private double SecondsSinceLastNotification() =>

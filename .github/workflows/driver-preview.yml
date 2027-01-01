@@ -48,6 +48,8 @@ jobs:
             'driver/wahoo-kickr-run' = 'Wahoo-KICKR-RUN'
             'driver/es-linker'       = 'ES-Linker'
             'driver/sperax'          = 'Sperax'
+            'driver/sole-plus'       = 'Sole-Plus'
+            'driver/pitpat'          = 'PitPat'
           }
           $driver = $drivers[$env:BRANCH]
           if (-not $driver) {
@@ -77,7 +79,6 @@ jobs:
             "Self-contained win-x64: no .NET install is needed. Keep the other files next to the exe."
             "Settings and logs are shared with an installed FitOSC: %APPDATA%\FitOSC (logs in %APPDATA%\FitOSC\logs)."
             "Auto-launch with SteamVR starts FitOSC.exe, not this preview; leave it off while testing."
-            "Validation steps: docs/driver-validation in the pull request."
           ) | Set-Content -Encoding utf8 ./preview/PREVIEW-BUILD.txt
 
       # The app is a single-file bundle, so renaming its exe keeps the bundled assembly, runtime config and

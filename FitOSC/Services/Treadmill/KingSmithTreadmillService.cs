@@ -32,10 +32,12 @@ public class KingSmithTreadmillService(ILogger<KingSmithTreadmillService> logger
     private bool _parametersKnown;
     private int _pollTicks;
 
-    // The protocol has no pause, so a paused belt is held at speed 0 and looks stopped. This keeps it reported as
-    // paused, so the workout is not ended, until it is started, stopped or given a speed. Commands set it while
-    // notifications read it.
+    // The protocol has no pause, so a paused belt is held at speed 0 and looks stopped. While the halt is a pause it is
+    // reported as paused, so the workout is not ended. Commands set it while notifications read it.
     private volatile bool _paused;
+
+    // START was asked for and the belt does not report running yet.
+    private volatile bool _starting;
 
     protected override IReadOnlyList<SerialChannel> Channels { get; } = [Channel];
 
@@ -55,6 +57,7 @@ public class KingSmithTreadmillService(ILogger<KingSmithTreadmillService> logger
         _parametersKnown = false;
         _pollTicks = 0;
         _paused = false;
+        _starting = false;
     }
 
     protected override async Task PollAsync()
@@ -64,53 +67,58 @@ public class KingSmithTreadmillService(ILogger<KingSmithTreadmillService> logger
         await WriteAsync(KingSmithProtocol.QueryStatus());
     }
 
-    public override async Task StartAsync()
+    protected override async Task<bool> PrepareStartAsync()
     {
-        if (_status?.Mode == KingSmithMode.Standby)
-        {
-            await WriteAsync(KingSmithProtocol.SetMode(KingSmithMode.Manual));
-            if (!await WaitForModeAsync(KingSmithMode.Manual))
-            {
-                Logger.LogWarning("KingSmith treadmill did not leave standby; start not sent");
-                return;
-            }
-        }
+        _starting = true;
+        if (_status?.Mode != KingSmithMode.Standby)
+            return true;
 
-        if (_status?.BeltState != KingSmithBeltState.Running && !await WriteAsync(KingSmithProtocol.StartOrPause()))
-            return;
-        _paused = false;
+        await WriteInOrderAsync(KingSmithProtocol.SetMode(KingSmithMode.Manual));
+        if (await WaitForModeAsync(KingSmithMode.Manual))
+            return true;
+
+        _starting = false;
+        Logger.LogWarning("KingSmith treadmill did not leave standby; start not sent");
+        return false;
     }
 
-    /// <summary>Stops a moving belt by setting its speed to 0; Start sets it running again.</summary>
-    public override async Task PauseAsync()
-    {
-        if (_status is not { } status || (status.BeltState != KingSmithBeltState.Running && status.SpeedKph == 0))
-            return;
+    protected override bool CanStart => _status?.BeltState != KingSmithBeltState.Running || Halted;
 
-        if (await WriteAsync(KingSmithProtocol.StopBelt()))
-        {
-            _paused = true;
-            RaiseState(TreadmillState.Paused);
-        }
+    protected override Task<bool> SendStartAsync() => WriteAsync(KingSmithProtocol.StartOrPause());
+
+    protected override bool CanPause =>
+        _starting || _status is { } status && (status.BeltState == KingSmithBeltState.Running || status.SpeedKph > 0);
+
+    /// <summary>Stops the belt by setting its speed to 0; Start sets it running again.</summary>
+    protected override async Task<bool> SendPauseAsync()
+    {
+        _starting = false;
+        if (!await WriteAsync(KingSmithProtocol.StopBelt()))
+            return false;
+
+        _paused = true;
+        RaiseState(TreadmillState.Paused);
+        return true;
     }
 
-    public override Task StopAsync()
+    protected override Task<bool> SendStopAsync()
     {
-        _paused = false;
+        (_paused, _starting) = (false, false);
         return WriteAsync(KingSmithProtocol.SetMode(KingSmithMode.Standby));
     }
 
-    public override async Task SetSpeedAsync(decimal speed)
-    {
-        // A speed sets the belt moving again.
-        _paused = false;
-        var clamped = Math.Clamp(speed, MinSpeed, _maxSpeed);
-        Logger.LogInformation("Setting KingSmith speed: {Speed:F1} km/h", clamped);
-        await WriteAsync(KingSmithProtocol.SetSpeed(clamped));
-    }
-
     // Incline is not part of the legacy protocol.
-    public override Task SetInclineAsync(decimal incline) => Task.CompletedTask;
+    protected override bool HasIncline => false;
+
+    protected override Task<bool> SendTargetsAsync(decimal? speed, decimal? incline)
+    {
+        if (speed is not { } kph)
+            return Task.FromResult(true);
+
+        var clamped = Math.Clamp(kph, MinSpeed, _maxSpeed);
+        Logger.LogInformation("Setting KingSmith speed: {Speed:F1} km/h", clamped);
+        return WriteAsync(KingSmithProtocol.SetSpeed(clamped));
+    }
 
     public override Task GetTreadmillConfigurationAsync()
     {
@@ -164,8 +172,12 @@ public class KingSmithTreadmillService(ILogger<KingSmithTreadmillService> logger
             return;
 
         _status = status;
+        var running = status.BeltState == KingSmithBeltState.Running;
+        if (running)
+            _starting = false;
+        ReportBelt(active: status.SpeedKph > 0, running);
         RaiseData(TranslateData(frame));
-        RaiseState(_paused ? TreadmillState.Paused : status.BeltState switch
+        RaiseState(_paused && Halted ? TreadmillState.Paused : status.BeltState switch
         {
             KingSmithBeltState.Running => TreadmillState.Running,
             KingSmithBeltState.Paused => TreadmillState.Paused,

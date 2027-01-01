@@ -15,4 +15,6 @@ public enum TreadmillType
     WahooKickrRun = 10,
     EsLinker = 11,
     Sperax = 12,
+    SolePlus = 13,
+    PitPat = 14,
 }
