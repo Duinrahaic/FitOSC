@@ -1,11 +1,13 @@
 # FitShow driver checklist
 
-Treadmill Type: **FitShow (Experimental)**. Shared steps (build, connecting, evidence, reconnect) are in
+Treadmill Type: **FitShow**. Shared steps (build, connecting, evidence, reconnect) are in
 [README.md](README.md).
 
-Status: tested by its owner on a Walkpad Pro (FS-BT-C1 module, no incline) on 2026-12-31; connecting, readings, start,
-speed, pause, resume, stop and reconnecting work. While paused, this treadmill does not report the paused status, so
-FitOSC still reads it as running at the last speed. Incline, two-byte speed and mph are not tested.
+Status: tested by its owner on a Walkpad Pro (FS-BT-C1 module, no incline) with `f054918` on 2026-12-31; connecting,
+readings, start, speed, pause, resume, stop and reconnecting work. Later commits have only run against a simulated
+treadmill. While paused, this treadmill does not report the paused status, so FitOSC still reads it as running at the
+last speed. Readings have not been compared with the console, and incline, two-byte speed, mph and heart rate are not
+tested on hardware.
 
 ## What the driver does
 

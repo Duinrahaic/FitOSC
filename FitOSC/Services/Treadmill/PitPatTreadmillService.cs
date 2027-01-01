@@ -5,10 +5,11 @@ using FitOSC.Utilities.BLE;
 namespace FitOSC.Services.Treadmill;
 
 /// <summary>
-/// Experimental: Evaluating driver
+/// DeerRun, SupeRun and other treadmills that use the PitPat app, over a serial protocol on the <c>fba0</c> or
+/// <c>ffff</c> service.
 /// </summary>
 [TreadmillDriver(TreadmillType.PitPat, "PitPat", "DeerRun, SupeRun and other treadmills that use the PitPat app",
-    Experimental = true, AdvertisedServices = ["0000fba0-0000-1000-8000-00805f9b34fb"])]
+    AdvertisedServices = ["0000fba0-0000-1000-8000-00805f9b34fb"])]
 public class PitPatTreadmillService(ILogger<PitPatTreadmillService> logger, AppStateService appState,
     BaseBluetoothClient client) : SerialTreadmillService(logger, appState, client)
 {
@@ -547,7 +548,7 @@ public class PitPatTreadmillService(ILogger<PitPatTreadmillService> logger, AppS
     }
 
     /// <summary>
-    /// Experimental: Evaluating driver
+    /// What the treadmill reports about itself: type, firmware, limits, console unit and handrail position.
     /// </summary>
     private sealed record Model(int Type, int Firmware, int MaxSpeed, byte MaxIncline, bool ShowsMiles, bool HandrailDown);
 
