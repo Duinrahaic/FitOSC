@@ -16,6 +16,15 @@ public record SerialChannel(Guid Service, Guid Notify, Guid Write);
 /// Notifications and poll ticks run one at a time. Commands (start, speed, incline and so on) are written one at a time
 /// too, but may run alongside either, so state they share with notifications must be thread-safe, e.g. a
 /// <see cref="CommandedValue"/>.
+/// <para>A driver writes its commands in the Send methods and calls <see cref="ReportBelt"/> with every status. Every
+/// serial treadmill then follows the same rules:</para>
+/// <list type="bullet">
+/// <item>Commands go out in the order they were asked for, each with all its retries.</item>
+/// <item>A pause or stop drops any waiting speed and incline, and is sent again until it arrives. One that never does
+/// ends the session.</item>
+/// <item>Speed and incline wait until the belt runs. After a pause or stop they also wait for START, or for a start on
+/// the console, so none of them sets the belt moving.</item>
+/// </list>
 /// </remarks>
 public abstract partial class SerialTreadmillService(ILogger logger, AppStateService appState, BaseBluetoothClient client)
     : TreadmillService(appState, client)

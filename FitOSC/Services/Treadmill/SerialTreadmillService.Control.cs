@@ -1,12 +1,5 @@
 namespace FitOSC.Services.Treadmill;
 
-// START, PAUSE, STOP, speed and incline follow the same rules on every serial treadmill:
-// - Commands go out one at a time, in the order they were asked for, each with all its retries.
-// - A pause or stop drops any waiting speed and incline, and is sent again until it arrives. One that never does ends
-//   the session.
-// - Speed and incline wait until the belt runs. After a pause or stop they also wait for START, or for a start on the
-//   console, so none of them sets the belt moving.
-// A driver only writes its commands in the Send methods and calls ReportBelt with every status.
 public abstract partial class SerialTreadmillService
 {
     // A start on the console shows as a halted report after the pause or stop, then active in steady reports for this
@@ -15,10 +8,8 @@ public abstract partial class SerialTreadmillService
     private static readonly TimeSpan RestartConfirmTime = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan SteadyReportGap = TimeSpan.FromSeconds(1.5);
 
-    // Held while a command and its retries are written.
     private readonly SemaphoreSlim _commandGate = new(1, 1);
 
-    // Guards the fields below.
     private readonly object _beltLock = new();
     private bool _beltRuns;
     private decimal? _heldSpeed;
@@ -45,10 +36,13 @@ public abstract partial class SerialTreadmillService
     /// <summary>Runs before START takes its turn, for steps that wait on the treadmill. False leaves START unsent.</summary>
     protected virtual Task<bool> PrepareStartAsync() => Task.FromResult(true);
 
+    /// <summary>Whether START may be sent now. Checked when its turn comes.</summary>
     protected virtual bool CanStart => true;
 
+    /// <summary>Whether the treadmill takes a pause now.</summary>
     protected virtual bool CanPause => true;
 
+    /// <summary>Whether the treadmill has incline control.</summary>
     protected virtual bool HasIncline => true;
 
     /// <summary>Whether a pause or stop was asked for and the belt has not been started since.</summary>
