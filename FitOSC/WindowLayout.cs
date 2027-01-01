@@ -111,6 +111,7 @@ internal sealed class WindowLayout
         _lastContentWidth = startupWidth;
         _lastContentHeight = _startupContentHeight;
 
+        LinuxWindow.DisableMaximize(_window);
         _window.SetMinSize(MinContentWidth, MinContentHeight);
         LinuxWindow.ApplyAspectRatioHints(
             _window, BaseContentWidth, BaseContentHeight, MinContentWidth, MinContentHeight);
